@@ -196,9 +196,9 @@ footer{position:relative;z-index:1;text-align:center;font-size:13px;opacity:.75;
       </div>
       <h3>عدد المرضى</h3>
       <div class="grid" id="loads"></div>
-      <label class="chk" id="holRow" hidden><input type="checkbox" id="aHol"> اعتبر اليوم إجازة رسمية</label>
       <button class="send" id="send" disabled>إرسال</button>
       <button class="send ghost" id="aClear" hidden>إلغاء اعتماد الأدمن لهذه النوبة</button>
+      <button class="send ghost" id="aHolBtn" hidden></button>
       <div class="status" id="res"></div>
     </div>
     <div class="admin" id="admArea">
@@ -225,7 +225,7 @@ const CONFIG = {
   ],
   loadWindowHrs: 3,
   // إجازات رسمية ثابتة (MM-DD) – أضف الإجازات الدينية من لوحة الأدمن
-  holidays: ["01-01","05-01","12-16","12-17"]
+  holidays: []   // لا إجازات ثابتة: الجمعة والسبت تلقائياً، وغيرها يحددها الأدمن فقط
 };
 const DOCTORS = ["دكتور سيد شرف المزعل","دكتور جعفر آل طوق","دكتور ممدوح","دكتور سيد رائد الموسوي","دكتور أحمد","دكتورة ضحى","دكتور معاذ","دكتور كمال","دكتور حسين فتحي","دكتور (ميدكل)"];
 const EXPECTED_DAY = "دكتور سيد شرف المزعل";   // النهار: الأحد – الخميس (عدا الإجازات)
@@ -310,7 +310,8 @@ function resolve(day,k){
 }
 async function refresh(){
   try{
-    extraHol = await db.get("holidays",{});
+    const hraw = await db.get("holidays",{}) || {}; extraHol = {};
+    for(const k in hraw) if(hraw[k] && hraw[k].v===2) extraHol[k]=true;   // فقط ما اعتمده الأدمن بالزر الجديد
     cur = current();
     const [adm, all] = await Promise.all([db.get("admin",{}), db.get(`votes/${cur.day}`,{})]);
     adminMap = adm||{};
@@ -470,8 +471,7 @@ $("send").onclick=async()=>{
   $("send").disabled=true; r.className="status"; r.innerHTML='<span class="spin"></span> جارٍ الإرسال…';
   try{
     if(isAdmin){
-      const hd=ymd(bh(Date.now())), day=s.day;
-      if($("aHol").checked!==!!extraHol[hd]){ if($("aHol").checked) await db.put(`holidays/${hd}`,true); else await db.del(`holidays/${hd}`); }
+      const day=s.day;
       adminMap[s.id]={doctor:chosenDoctor(),t:Date.now()}; await db.put("admin",adminMap);
       await db.push(`votes/${day}`,{shift:s.id,doctor:chosenDoctor(),load:pick.load,t:Date.now(),admin:true});
     }else{
@@ -488,10 +488,27 @@ async function sha(s){const b=await crypto.subtle.digest("SHA-256",new TextEncod
 function adminMode(){
   buildShifts();
   $("geo").className="status ok"; $("geo").textContent="وضع الأدمن – لا يلزم التواجد في المركز";
-  $("form").hidden=false; $("holRow").hidden=false; $("aClear").hidden=false; $("admArea").hidden=true;
+  $("form").hidden=false; $("aClear").hidden=false; $("admArea").hidden=true;
   $("send").textContent="حفظ واعتماد"; $("send").classList.add("dark");
-  $("aHol").checked=!!extraHol[ymd(bh(Date.now()))];
+  holBtn();
 }
+
+/* إجازة رسمية إضافية: الأدمن فقط، بزر منفصل مع تأكيد */
+let holArmed=false;
+function holBtn(){
+  const today=ymd(bh(Date.now())), wd=new Date(today+"T00:00:00Z").getUTCDay(), b=$("aHolBtn");
+  holArmed=false;
+  if(wd===5||wd===6){ b.hidden=true; return; }               // الجمعة والسبت إجازة دائماً
+  b.hidden=false; b.textContent = extraHol[today] ? "إلغاء اعتبار اليوم إجازة رسمية" : "اعتبار اليوم إجازة رسمية (عيد/مناسبة)";
+}
+$("aHolBtn").onclick=async()=>{
+  const today=ymd(bh(Date.now())), b=$("aHolBtn");
+  if(!holArmed){ holArmed=true; b.textContent="اضغط مرة أخرى للتأكيد"; return; }
+  try{
+    if(extraHol[today]) await db.del(`holidays/${today}`); else await db.put(`holidays/${today}`,{v:2,t:Date.now()});
+    await refresh(); holBtn(); $("res").className="status ok"; $("res").textContent="تم تحديث حالة اليوم";
+  }catch(e){ $("res").className="status err"; $("res").textContent="تعذّر الحفظ"; holArmed=false; }
+};
 $("admOpen").onclick=()=>{ $("admLogin").hidden=!$("admLogin").hidden; if(!$("admLogin").hidden) $("pw").focus(); };
 $("pwGo").onclick=async()=>{
   const raw=$("pw").value.trim();
