@@ -428,8 +428,10 @@ function availableShifts(){
   if(startMs(nd,ns.s)-Date.now()<=3600e3) out.push({day:nd,sh:ns,id:`${nd}_${ns.k}`});
   return out;
 }
-function buildShifts(){
-  avail=availableShifts();
+function buildShifts(force=true){
+  const next=availableShifts();
+  if(!force && next.map(x=>x.id).join()===avail.map(x=>x.id).join()) return;   // لا تغيير
+  avail=next;
   $("shifts").innerHTML=avail.map((s,i)=>`<button class="opt" data-s="${i}" aria-pressed="${i===0}">${esc(s.sh.n)}</button>`).join("");
   pick.shift=avail[0]; validate();
 }
@@ -484,6 +486,7 @@ $("send").onclick=async()=>{
 /* ===================== الأدمن ===================== */
 async function sha(s){const b=await crypto.subtle.digest("SHA-256",new TextEncoder().encode(s));return [...new Uint8Array(b)].map(x=>x.toString(16).padStart(2,"0")).join("")}
 function adminMode(){
+  buildShifts();
   $("geo").className="status ok"; $("geo").textContent="وضع الأدمن – لا يلزم التواجد في المركز";
   $("form").hidden=false; $("holRow").hidden=false; $("aClear").hidden=false; $("admArea").hidden=true;
   $("send").textContent="حفظ واعتماد"; $("send").classList.add("dark");
@@ -514,7 +517,7 @@ function showTip(){
 }
 $("tipNext").onclick=showTip; showTip();
 
-refresh(); visits(); setInterval(refresh,30000); setInterval(visits,60000);
+refresh(); visits(); setInterval(()=>{refresh(); if($("veil").classList.contains("open")) buildShifts(false);},30000); setInterval(visits,60000);
 }
 </script>
 </body>
