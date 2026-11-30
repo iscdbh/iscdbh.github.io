@@ -104,6 +104,9 @@ footer{position:relative;z-index:1;text-align:center;font-size:13px;opacity:.75;
 .admin{margin-top:22px;border-top:1px solid #eee;padding-top:14px}
 .link{background:none;border:0;color:#555;font:400 14px "Readex Pro",sans-serif;text-decoration:underline;cursor:pointer;min-height:44px}
 .fld{width:100%;font:16px "Readex Pro",sans-serif;border:2px solid #e5e7eb;border-radius:12px;padding:11px 12px;margin-top:6px;background:#fff;color:#111}
+.expEd{margin-top:16px;border:2px solid #e5e7eb;border-radius:14px;padding:10px 14px}
+.expEd summary{cursor:pointer;font-weight:600;min-height:32px;padding-top:4px}
+.expEd h5{margin:14px 0 4px;font-size:14px;color:#444}.expEd label{display:block;font-size:14px;margin-top:8px}
 .medl{display:block;margin-top:12px;font-size:14px;color:#444}
 .chk{display:flex;gap:10px;align-items:center;margin-top:14px;font-size:15px}
 .chk input{width:22px;height:22px}
@@ -199,6 +202,11 @@ footer{position:relative;z-index:1;text-align:center;font-size:13px;opacity:.75;
       <button class="send" id="send" disabled>إرسال</button>
       <button class="send ghost" id="aClear" hidden>إلغاء اعتماد الأدمن لهذه النوبة</button>
       <button class="send ghost" id="aHolBtn" hidden></button>
+      <details class="expEd" id="expEd" hidden>
+        <summary>تعديل الطبيب المتوقع (الجدول الثابت)</summary>
+        <div id="expFields"></div>
+        <button class="send dark" id="expSave">حفظ الطبيب المتوقع</button>
+      </details>
       <div class="status" id="res"></div>
     </div>
     <div class="admin" id="admArea">
@@ -280,11 +288,11 @@ function current(ms=Date.now()){
   const sh = list.find(s=>m>=s.s && m<s.e);
   return {day, list, sh, id:`${day}_${sh.k}`};
 }
+// الطبيب المتوقع: افتراضي، ويستطيع الأدمن تغييره (محفوظ في admin._expected)
+const DEFAULT_EXP = {work_day:EXPECTED_DAY, work_n1:"", work_n2:EXPECTED_N2, off_day:"", off_n1:"", off_n2:EXPECTED_N2};
+function expMap(){ return {...DEFAULT_EXP, ...((adminMap&&adminMap._expected)||{})}; }
 function expected(day, k){
-  const wd = new Date(day+"T00:00:00Z").getUTCDay();
-  if(k==="n2") return EXPECTED_N2;
-  if(k==="day" && wd!==5 && wd!==6 && !isHoliday(day)) return EXPECTED_DAY;
-  return null;
+  return expMap()[`${isOff(day)?"off":"work"}_${k}`] || null;
 }
 
 /* ===================== الحساب والعرض ===================== */
@@ -429,12 +437,19 @@ function availableShifts(){
   if(startMs(nd,ns.s)-Date.now()<=3600e3) out.push({day:nd,sh:ns,id:`${nd}_${ns.k}`});
   return out;
 }
+function adminShifts(){
+  const c=current(), real=ymd(bh(Date.now()));
+  const nd=ymd(new Date(Date.parse(c.day+"T00:00:00Z")+864e5));
+  return [c.day,nd].flatMap(d=>SHIFTS[isOff(d)?"off":"work"].map(sh=>({day:d,sh,id:`${d}_${sh.k}`,
+    lab:`${d===real?"اليوم":d<real?"أمس":"غداً"} · ${sh.n}`})));
+}
 function buildShifts(force=true){
-  const next=availableShifts();
+  const next=isAdmin?adminShifts():availableShifts();
   if(!force && next.map(x=>x.id).join()===avail.map(x=>x.id).join()) return;   // لا تغيير
   avail=next;
-  $("shifts").innerHTML=avail.map((s,i)=>`<button class="opt" data-s="${i}" aria-pressed="${i===0}">${esc(s.sh.n)}</button>`).join("");
-  pick.shift=avail[0]; validate();
+  const ci=Math.max(0,avail.findIndex(s=>s.id===current().id));
+  $("shifts").innerHTML=avail.map((s,i)=>`<button class="opt" data-s="${i}" aria-pressed="${i===ci}">${esc(s.lab||s.sh.n)}</button>`).join("");
+  pick.shift=avail[ci]; validate();
 }
 function resetForm(){
   pick={shift:null,doctor:null,load:null};
@@ -488,7 +503,7 @@ async function sha(s){const b=await crypto.subtle.digest("SHA-256",new TextEncod
 function adminMode(){
   buildShifts();
   $("geo").className="status ok"; $("geo").textContent="وضع الأدمن – لا يلزم التواجد في المركز";
-  $("form").hidden=false; $("aClear").hidden=false; $("admArea").hidden=true;
+  $("form").hidden=false; $("aClear").hidden=false; $("expEd").hidden=false; buildExp(); $("admArea").hidden=true;
   $("send").textContent="حفظ واعتماد"; $("send").classList.add("dark");
   holBtn();
 }
@@ -508,6 +523,20 @@ $("aHolBtn").onclick=async()=>{
     if(extraHol[today]) await db.del(`holidays/${today}`); else await db.put(`holidays/${today}`,{v:2,t:Date.now()});
     await refresh(); holBtn(); $("res").className="status ok"; $("res").textContent="تم تحديث حالة اليوم";
   }catch(e){ $("res").className="status err"; $("res").textContent="تعذّر الحفظ"; holArmed=false; }
+};
+
+/* محرر الطبيب المتوقع (أدمن) */
+const EXP_SLOTS=[["work","أيام العمل (الأحد – الخميس)"],["off","الجمعة والسبت والإجازات"]];
+function buildExp(){
+  const m=expMap(), opts=v=>`<option value="">— بدون —</option>`+DOCTORS.map(d=>`<option ${d===v?"selected":""}>${esc(d)}</option>`).join("");
+  $("expFields").innerHTML=EXP_SLOTS.map(([t,l])=>`<h5>${l}</h5>`+SHIFTS[t].map(sh=>
+    `<label>${esc(sh.n)}<select class="fld" data-x="${t}_${sh.k}">${opts(m[`${t}_${sh.k}`])}</select></label>`).join("")).join("");
+}
+$("expSave").onclick=async()=>{
+  const e={}; $("expFields").querySelectorAll("select").forEach(x=>e[x.dataset.x]=x.value);
+  try{ adminMap._expected=e; await db.put("admin",adminMap); await refresh();
+    $("res").className="status ok"; $("res").textContent="تم حفظ الطبيب المتوقع"; }
+  catch(err){ $("res").className="status err"; $("res").textContent="تعذّر الحفظ"; }
 };
 $("admOpen").onclick=()=>{ $("admLogin").hidden=!$("admLogin").hidden; if(!$("admLogin").hidden) $("pw").focus(); };
 $("pwGo").onclick=async()=>{
