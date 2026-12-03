@@ -110,9 +110,6 @@ footer{position:relative;z-index:1;text-align:center;font-size:13px;opacity:.75;
 .admin{margin-top:22px;border-top:1px solid #eee;padding-top:14px}
 .link{background:none;border:0;color:#555;font:400 14px "Readex Pro",sans-serif;text-decoration:underline;cursor:pointer;min-height:44px}
 .fld{width:100%;font:16px "Readex Pro",sans-serif;border:2px solid #e5e7eb;border-radius:12px;padding:11px 12px;margin-top:6px;background:#fff;color:#111}
-.expEd{margin-top:16px;border:2px solid #e5e7eb;border-radius:14px;padding:10px 14px}
-.expEd summary{cursor:pointer;font-weight:600;min-height:32px;padding-top:4px}
-.expEd h5{margin:14px 0 4px;font-size:14px;color:#444}.expEd label{display:block;font-size:14px;margin-top:8px}
 .medl{display:block;margin-top:12px;font-size:14px;color:#444}
 .chk{display:flex;gap:10px;align-items:center;margin-top:14px;font-size:15px}
 .chk input{width:22px;height:22px}
@@ -212,13 +209,9 @@ footer{position:relative;z-index:1;text-align:center;font-size:13px;opacity:.75;
       <h3>عدد المرضى</h3>
       <div class="grid" id="loads"></div>
       <button class="send" id="send" disabled>إرسال</button>
-      <button class="send ghost" id="aClear" hidden>إلغاء اعتماد الأدمن لهذه النوبة</button>
+      <button class="send ghost" id="aExp" hidden disabled>حفظ كطبيب متوقع لهذه النوبة فقط</button>
+      <button class="send ghost" id="aClear" hidden>إلغاء ما أدخله الأدمن لهذه النوبة</button>
       <button class="send ghost" id="aHolBtn" hidden></button>
-      <details class="expEd" id="expEd" hidden>
-        <summary>تعديل الطبيب المتوقع (الجدول الثابت)</summary>
-        <div id="expFields"></div>
-        <button class="send dark" id="expSave">حفظ الطبيب المتوقع</button>
-      </details>
       <div class="status" id="res"></div>
     </div>
     <div class="admin" id="admArea">
@@ -322,9 +315,11 @@ let cur, adminMap={}, votesBy={}, shown="";
 const fixName = n => n==="سيد شرف المزعل" ? "دكتور سيد شرف المزعل" : n;   // إدخالات قديمة قبل إضافة اللقب
 function resolve(day,k){
   const id=`${day}_${k}`;
-  if(adminMap[id]) return {name:fixName(adminMap[id].doctor), src:"adm"};
+  const a=adminMap[id];
+  if(a && !a.exp) return {name:fixName(a.doctor), src:"adm"};          // معتمد
   const mj = majority(votesBy[id]||[], "doctor");
   if(mj) return {name:fixName(mj.val), src:"vote", n:mj.total, at:mj.at};
+  if(a && a.exp) return {name:fixName(a.doctor), src:"exp"};           // متوقع لهذه النوبة فقط
   const ex = expected(day,k);
   return ex ? {name:ex, src:"exp"} : {name:null, src:"none"};
 }
@@ -437,7 +432,7 @@ function chosenDoctor(){
 $("loads").onclick=e=>{const b=e.target.closest("[data-l]");if(!b)return;pick.load=+b.dataset.l;mark("loads",b)};
 $("shifts").onclick=e=>{const b=e.target.closest("[data-s]");if(!b)return;pick.shift=avail[+b.dataset.s];mark("shifts",b)};
 function mark(g,b){[...$(g).children].forEach(x=>x.setAttribute("aria-pressed",x===b));validate()}
-function validate(){$("send").disabled=!(pick.shift&&pick.doctor&&pick.load!=null)}
+function validate(){$("send").disabled=!(pick.shift&&pick.doctor&&pick.load!=null); $("aExp").disabled=!(pick.shift&&pick.doctor)}
 
 // النوبة الحالية + النوبة التالية إذا بقي على بدايتها ساعة أو أقل
 function startMs(day,s){return Date.parse(day+"T00:00:00Z")-3*3600e3+s*60e3}
@@ -450,10 +445,12 @@ function availableShifts(){
   return out;
 }
 function adminShifts(){
-  const c=current(), real=ymd(bh(Date.now()));
-  const nd=ymd(new Date(Date.parse(c.day+"T00:00:00Z")+864e5));
-  return [c.day,nd].flatMap(d=>SHIFTS[isOff(d)?"off":"work"].map(sh=>({day:d,sh,id:`${d}_${sh.k}`,
-    lab:`${d===real?"اليوم":d<real?"أمس":"غداً"} · ${sh.n}`})));
+  // النوبة الحالية وما بعدها: بقية نوبات اليوم ونوبات الغد (بدون النوبات المنتهية)
+  const c=current(), real=ymd(bh(Date.now())), now=Date.now();
+  const tm=ymd(new Date(Date.parse(real+"T00:00:00Z")+864e5));
+  return [...new Set([c.day,real,tm])].flatMap(d=>SHIFTS[isOff(d)?"off":"work"].map(sh=>({day:d,sh,id:`${d}_${sh.k}`})))
+    .filter(x=>startMs(x.day,x.sh.e)>now)
+    .map(x=>({...x, lab: x.id===c.id ? `الآن · ${x.sh.n}` : `${x.day===real?"اليوم":"غداً"} · ${x.sh.n}`}));
 }
 function buildShifts(force=true){
   const next=isAdmin?adminShifts():availableShifts();
@@ -515,7 +512,7 @@ async function sha(s){const b=await crypto.subtle.digest("SHA-256",new TextEncod
 function adminMode(){
   buildShifts();
   $("geo").className="status ok"; $("geo").textContent="وضع الأدمن – لا يلزم التواجد في المركز";
-  $("form").hidden=false; $("aClear").hidden=false; $("expEd").hidden=false; buildExp(); $("admArea").hidden=true;
+  $("form").hidden=false; $("aClear").hidden=false; $("aExp").hidden=false; $("admArea").hidden=true;
   $("send").textContent="حفظ واعتماد"; $("send").classList.add("dark");
   holBtn();
 }
@@ -537,18 +534,12 @@ $("aHolBtn").onclick=async()=>{
   }catch(e){ $("res").className="status err"; $("res").textContent="تعذّر الحفظ"; holArmed=false; }
 };
 
-/* محرر الطبيب المتوقع (أدمن) */
-const EXP_SLOTS=[["work","أيام العمل (الأحد – الخميس)"],["off","الجمعة والسبت والإجازات"]];
-function buildExp(){
-  const m=expMap(), opts=v=>`<option value="">— بدون —</option>`+DOCTORS.map(d=>`<option ${d===v?"selected":""}>${esc(d)}</option>`).join("");
-  $("expFields").innerHTML=EXP_SLOTS.map(([t,l])=>`<h5>${l}</h5>`+SHIFTS[t].map(sh=>
-    `<label>${esc(sh.n)}<select class="fld" data-x="${t}_${sh.k}">${opts(m[`${t}_${sh.k}`])}</select></label>`).join("")).join("");
-}
-$("expSave").onclick=async()=>{
-  const e={}; $("expFields").querySelectorAll("select").forEach(x=>e[x.dataset.x]=x.value);
-  try{ adminMap._expected=e; await db.put("admin",adminMap); await refresh();
-    $("res").className="status ok"; $("res").textContent="تم حفظ الطبيب المتوقع"; }
-  catch(err){ $("res").className="status err"; $("res").textContent="تعذّر الحفظ"; }
+/* طبيب متوقع لنوبة محددة فقط (أدمن) – يُستبدل تلقائياً عند إدخال المتواجدين */
+$("aExp").onclick=async()=>{
+  const s=pick.shift, r=$("res");
+  try{ adminMap[s.id]={doctor:chosenDoctor(),t:Date.now(),exp:true}; await db.put("admin",adminMap); await refresh();
+    r.className="status ok"; r.textContent=`حُفظ كطبيب متوقع لنوبة ${s.lab||s.sh.n} فقط`; }
+  catch(e){ r.className="status err"; r.textContent="تعذّر الحفظ"; }
 };
 $("admOpen").onclick=()=>{ $("admLogin").hidden=!$("admLogin").hidden; if(!$("admLogin").hidden) $("pw").focus(); };
 $("pwGo").onclick=async()=>{
