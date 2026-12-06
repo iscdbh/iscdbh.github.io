@@ -23,7 +23,6 @@ body{margin:0;font-family:"Readex Pro",Tahoma,sans-serif;color:var(--ink);
 main{position:relative;z-index:1;display:flex;flex-direction:column;align-items:center;
   padding:clamp(16px,3vw,40px) max(4vw,14px) 40px;text-align:center}
 .top{position:fixed;top:10px;inset-inline:10px;z-index:3;display:flex;justify-content:space-between;gap:8px;pointer-events:none}
-.vbox{display:flex;flex-direction:column;align-items:flex-start;gap:6px}
 .pill{font-size:13px;background:rgba(0,0,0,.4);padding:6px 12px;border-radius:999px;backdrop-filter:blur(6px);white-space:nowrap}
 .brand{margin:30px 0 0;font-size:clamp(22px,3.4vw,30px);font-weight:800;letter-spacing:0;display:flex;gap:10px;align-items:center;justify-content:center}
 .brand span{font-weight:300;opacity:.55}.brand i{font-style:normal;direction:ltr;unicode-bidi:isolate}
@@ -120,7 +119,7 @@ footer{position:relative;z-index:1;text-align:center;font-size:13px;opacity:.75;
 <body>
 <canvas id="cells" aria-hidden="true"></canvas>
 <div class="top">
-  <span class="vbox"><span class="pill" id="visits">👁 زوار اليوم: —</span><span class="pill" id="vtotal">👥 إجمالي الزوار: —</span></span>
+  <span class="pill" id="visits">👁 زوار اليوم: —</span>
   <span class="pill" id="demo" hidden>وضع تجريبي – محلي</span>
 </div>
 
@@ -185,7 +184,7 @@ footer{position:relative;z-index:1;text-align:center;font-size:13px;opacity:.75;
   <button class="cta" id="open">أنا داخل المبنى – حدّث الدكتور المناوب</button>
   <p class="note">التحديث متاح فقط لمن يتواجد فعلياً داخل مجمع السلمانية الطبي، ويُتحقق من ذلك عبر موقع جهازك.</p>
 </main>
-<footer>هذه صفحة تطوعية من ابتكارات مرضى السكلر، وليست لها علاقة بأي جهة رسمية.</footer>
+<footer>هذه صفحة تطوعية من ابتكارات مرضى السكلر، وليست لها علاقة بأي جهة رسمية.<div id="vtotal" style="margin-top:8px"></div></footer>
 
 <div class="ad" id="ad" role="dialog" aria-modal="true" aria-label="نداء إنساني: مطلوب التبرع بالدم" hidden>
   <div class="box">
@@ -375,24 +374,11 @@ function setTheme(p){
 }
 
 /* ===================== عداد الزوار اليومي ===================== */
-// الإجمالي يُحفظ في stats/visitsTotal؛ أول مرة يُحسب من كل الأيام المسجّلة سابقاً
-async function bumpTotal(inc){
-  if(!FB){ const v=LS.get("sk:stats/visitsTotal",null); const n=v==null?Object.keys(LS.get("sk:visits/"+ymd(bh(Date.now())),{})).length:v+inc; LS.set("sk:stats/visitsTotal",n); return n; }
-  const url=`${FB}/stats/visitsTotal.json`;
-  for(let i=0;i<5;i++){
-    let etag=null, v=null;
-    try{ const r=await fetch(url,{headers:{"X-Firebase-ETag":"true"}}); etag=r.headers.get("ETag"); v=await r.json(); }
-    catch(e){ v=await db.get("stats/visitsTotal",null); }
-    let n;
-    if(v==null){ const all=await db.get("visits",{}); n=Object.values(all||{}).reduce((t,d)=>t+Object.keys(d||{}).length,0); }
-    else n=v+inc;
-    if(!inc && v!=null) return v;
-    const h=etag?{"if-match":etag}:{};
-    const w=await fetch(url,{method:"PUT",headers:h,body:JSON.stringify(n)});
-    if(w.ok) return n;
-    if(w.status!==412) throw 0;                               // 412 = تعارض مع زائر آخر، نعيد المحاولة
-  }
-  throw 0;
+// الإجمالي = مجموع زوار كل الأيام المسجّلة منذ بداية العداد
+async function totalVisits(){
+  const all = await db.get("visits",{});
+  if(!all || typeof all!=="object" || all.error) throw 0;
+  return Object.values(all).reduce((t,d)=>t+(d&&typeof d==="object"?Object.keys(d).length:0),0);
 }
 async function visits(){
   const today = ymd(bh(Date.now()));                          // يتصفّر تلقائياً عند منتصف الليل بتوقيت البحرين
@@ -400,7 +386,7 @@ async function visits(){
     const fresh = LS.get("sk_seen","")!==today;
     if(fresh){ await db.push(`visits/${today}`,1); LS.set("sk_seen",today); }
     $("visits").textContent = `👁 زوار اليوم: ${(await db.count(`visits/${today}`)).toLocaleString("ar")}`;
-    $("vtotal").textContent = `👥 إجمالي الزوار: ${(await bumpTotal(fresh?1:0)).toLocaleString("ar")}`;
+    $("vtotal").textContent = `👥 إجمالي الزوار منذ إطلاق الموقع: ${(await totalVisits()).toLocaleString("ar")}`;
   }catch(e){}
 }
 
