@@ -200,16 +200,15 @@ footer{position:relative;z-index:1;text-align:center;font-size:13px;opacity:.75;
   <h1 class="name" id="name">—</h1>
   <p class="tag" id="tag">جارٍ التحميل…</p>
   <p class="meta" id="meta"></p>
-  <button class="aiBtn" id="aiOpen" hidden>✨ توقع الذكاء الاصطناعي</button>
 
   <div class="tw">
     <div class="tabs" id="aiTabs" hidden>
-      <button data-go="aiSlide" aria-pressed="true">✨ توقعات الذكاء الاصطناعي</button>
-      <button data-go="today" aria-pressed="false">الجدول الحالي</button>
+      <button data-go="today" aria-pressed="true">الجدول الحالي</button>
+      <button data-go="aiSlide" aria-pressed="false">✨ توقعات الذكاء الاصطناعي</button>
     </div>
     <div class="slides" id="slides">
-      <section class="today ai" id="aiSlide" aria-label="توقعات الذكاء الاصطناعي" hidden></section>
       <section class="today" id="today" aria-label="مناوبات اليوم"></section>
+      <section class="today ai" id="aiSlide" aria-label="توقعات الذكاء الاصطناعي" hidden></section>
     </div>
   </div>
 
@@ -441,7 +440,7 @@ async function refresh(){
     const rl = SHIFTS[isOff(realDay)?"off":"work"];
     rows = [{day:cur.day,s:cur.sh,now:true,t:"حتى 7 ص"}, ...rl.filter(s=>s.k!=="n2").map(s=>({day:realDay,s,now:false,t:s.t}))];
   }
-  todayRows = rows; $("aiOpen").hidden = !isOff(realDay); if(aiOn) renderAI();
+  todayRows = rows; $("aiTabs").hidden = !isOff(realDay); if(aiOn) renderAI();
   $("today").innerHTML = rows.map(({day,s,now,t})=>{
     const x = resolve(day,s.k);
     const lab = ({adm:"معتمد",vote:"مؤكَّد",exp:"متوقَّع",none:"—"})[x.src];
@@ -680,20 +679,23 @@ async function renderAI(){
     if(!aiModel || Date.now()-aiAt>10*60e3){ aiModel=await aiPredict(); aiAt=Date.now(); }
     box.innerHTML=todayRows.map(({day,s,now,t})=>{
       const pr=aiModel.predict(day,s.k);
-      const sub = !pr ? "لا توجد بيانات كافية" : `ثقة ${pr.p}%` + (pr.p<60&&pr.alt?` · أو ${pr.alt}`:"");
+      const sub = !pr ? "لا توجد بيانات كافية" : `${pr.p}%` + (pr.p<60&&pr.alt?` · أو ${pr.alt}`:"");
       return `<div class="sh ${now?"now":""}"><div><b>${esc(s.n)}</b><span class="t">${esc(t)}</span></div>
         <div><span class="d">${esc(pr?pr.doc:"—")}</span><span class="s">${esc(sub)}</span></div></div>`;
     }).join("");
   }catch(e){ box.innerHTML='<div class="sh"><div>تعذّر التحليل، حاول لاحقاً.</div></div>'; }
 }
 function goSlide(id){ $(id).scrollIntoView({behavior:"smooth",block:"nearest",inline:"start"}); }
-$("aiOpen").onclick=async()=>{
-  aiOn=!aiOn;
-  $("aiSlide").hidden=!aiOn; $("aiTabs").hidden=!aiOn; $("slides").classList.toggle("on",aiOn);
-  $("aiOpen").textContent = aiOn ? "إخفاء توقعات الذكاء الاصطناعي" : "✨ توقع الذكاء الاصطناعي";
-  if(aiOn){ $("aiSlide").innerHTML='<div class="sh"><div><span class="spin"></span> جارٍ التحليل…</div></div>'; await renderAI(); goSlide("aiSlide"); }
+$("aiTabs").onclick=async e=>{
+  const b=e.target.closest("[data-go]"); if(!b) return;
+  if(b.dataset.go==="aiSlide" && !aiOn){                          // أول ضغطة: يظهر سلايد التوقع
+    aiOn=true; $("aiSlide").hidden=false; $("slides").classList.add("on");
+    $("aiSlide").innerHTML='<div class="sh"><div><span class="spin"></span> جارٍ التحليل…</div></div>';
+    await renderAI();
+  }
+  [...$("aiTabs").children].forEach(x=>x.setAttribute("aria-pressed",x===b));
+  if(aiOn) goSlide(b.dataset.go);
 };
-$("aiTabs").onclick=e=>{ const b=e.target.closest("[data-go]"); if(b) goSlide(b.dataset.go); };
 new IntersectionObserver(es=>{ for(const en of es) if(en.isIntersecting)
   [...$("aiTabs").children].forEach(b=>b.setAttribute("aria-pressed", b.dataset.go===en.target.id)); },
   {root:$("slides"), threshold:.6}).observe($("aiSlide"));
