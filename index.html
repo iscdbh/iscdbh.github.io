@@ -112,6 +112,13 @@ footer{position:relative;z-index:1;text-align:center;font-size:13px;opacity:.75;
 .admin{margin-top:22px;border-top:1px solid #eee;padding-top:14px}
 .link{background:none;border:0;color:#555;font:400 14px "Readex Pro",sans-serif;text-decoration:underline;cursor:pointer;min-height:44px}
 .fld{width:100%;font:16px "Readex Pro",sans-serif;border:2px solid #e5e7eb;border-radius:12px;padding:11px 12px;margin-top:6px;background:#fff;color:#111}
+.log{margin-top:16px;border:2px solid #e5e7eb;border-radius:14px;padding:10px 12px}
+.log summary{cursor:pointer;font-weight:600;min-height:36px;padding-top:6px}
+.log h5{margin:14px 0 6px;font-size:14px;color:#444}.logn{font-size:13px;color:#555;margin:6px 0 10px}
+.lr{display:flex;gap:8px;align-items:center;justify-content:space-between;border-top:1px solid #eee;padding:8px 0;font-size:14px;line-height:1.5}
+.lr.ban{opacity:.45}.lr small{display:block;color:#666;font-size:12px}
+.lr button{flex:none;border:0;border-radius:10px;padding:8px 12px;min-height:40px;font:600 13px "Readex Pro",sans-serif;cursor:pointer;background:#fee2e2;color:#991b1b}
+.lr button.un{background:#e5e7eb;color:#111}
 .medl{display:block;margin-top:12px;font-size:14px;color:#444}
 .chk{display:flex;gap:10px;align-items:center;margin-top:14px;font-size:15px}
 .chk input{width:22px;height:22px}
@@ -215,6 +222,13 @@ footer{position:relative;z-index:1;text-align:center;font-size:13px;opacity:.75;
       <button class="send ghost" id="aExp" hidden disabled>حفظ كطبيب متوقع لهذه النوبة فقط</button>
       <button class="send ghost" id="aClear" hidden>إلغاء ما أدخله الأدمن لهذه النوبة</button>
       <button class="send ghost" id="aHolBtn" hidden></button>
+      <details class="log" id="logBox" hidden>
+        <summary>سجل الإدخالات وحظر الأجهزة</summary>
+        <p class="logn">الحظر صامت: الجهاز المحظور يرى «تم التحديث» لكن إدخالاته لا تُحتسب، وتُلغى إدخالاته السابقة أيضاً.</p>
+        <div id="logList"></div>
+        <h5>الأجهزة المحظورة</h5>
+        <div id="banList"></div>
+      </details>
       <div class="status" id="res"></div>
     </div>
     <div class="admin" id="admArea">
@@ -265,6 +279,15 @@ let palette = LOADS[0];
 /* ===================== التخزين ===================== */
 const LS = {get(k,d){try{const v=localStorage.getItem(k);return v==null?d:JSON.parse(v)}catch(e){return d}},
             set(k,v){try{localStorage.setItem(k,JSON.stringify(v))}catch(e){}}};
+// معرّف ثابت لهذا الجهاز (يُستخدم لحظر من يتعمد إدخال بيانات خاطئة)
+const DEV = (()=>{
+  const ck=(document.cookie.match(/(?:^|; )skd=([a-f0-9]{12})/)||[])[1];
+  let id = LS.get("sk_dev","") || ck;
+  if(!/^[a-f0-9]{12}$/.test(id||"")){ const a=new Uint8Array(6); crypto.getRandomValues(a); id=[...a].map(x=>x.toString(16).padStart(2,"0")).join(""); }
+  LS.set("sk_dev",id); try{ document.cookie=`skd=${id}; max-age=315360000; path=/; SameSite=Lax`; }catch(e){}
+  return id;
+})();
+const DEV_KIND = (u=>/iPhone/.test(u)?"آيفون":/iPad/.test(u)?"آيباد":/Android/.test(u)?"أندرويد":/Mac/.test(u)?"ماك":/Windows/.test(u)?"ويندوز":"جهاز آخر")(navigator.userAgent);
 const FB = CONFIG.firebase.replace(/\/$/,"");
 const db = {
   async get(path,def){ if(!FB) return LS.get("sk:"+path,def);
@@ -314,7 +337,7 @@ function majority(votes, key){
 const ago = t => { const m=Math.round((Date.now()-t)/60000); return m<1?"الآن":m<60?`منذ ${m} دقيقة`:`منذ ${Math.round(m/60)} ساعة`; };
 const esc = s => String(s).replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 
-let cur, adminMap={}, votesBy={}, shown="";
+let cur, adminMap={}, votesBy={}, allVotes=[], shown="";
 const fixName = n => n==="سيد شرف المزعل" ? "دكتور سيد شرف المزعل" : n;   // إدخالات قديمة قبل إضافة اللقب
 function resolve(day,k){
   const id=`${day}_${k}`;
@@ -336,8 +359,15 @@ async function refresh(){
     const prevDay = ymd(new Date(Date.parse(cur.day+"T00:00:00Z")-864e5));
     const nextDay = ymd(new Date(Date.parse(cur.day+"T00:00:00Z")+864e5));
     const [prev,next] = await Promise.all([db.get(`votes/${prevDay}`,{}), db.get(`votes/${nextDay}`,{})]);
-    votesBy = {};
-    for(const v of [...Object.values(all||{}),...Object.values(prev||{}),...Object.values(next||{})]) (votesBy[v.shift] ||= []).push(v);
+    votesBy = {}; allVotes = [];
+    const banned = adminMap._banned || {};
+    for(const v of [...Object.values(all||{}),...Object.values(prev||{}),...Object.values(next||{})]){
+      if(!v || !v.shift) continue;
+      allVotes.push(v);
+      if(v.dev && banned[v.dev]) continue;                      // أجهزة محظورة: تُتجاهل إدخالاتها
+      (votesBy[v.shift] ||= []).push(v);
+    }
+    if(isAdmin && !$("logBox").hidden) renderLog();
   }catch(e){ $("tag").textContent="تعذّر الاتصال بالخادم"; return; }
 
   const r = resolve(cur.day, cur.sh.k);
@@ -510,7 +540,7 @@ $("send").onclick=async()=>{
       adminMap[s.id]={doctor:chosenDoctor(),t:Date.now()}; await db.put("admin",adminMap);
       await db.push(`votes/${day}`,{shift:s.id,doctor:chosenDoctor(),load:pick.load,t:Date.now(),admin:true});
     }else{
-      await db.push(`votes/${s.day}`,{shift:s.id,doctor:chosenDoctor(),load:pick.load,t:Date.now(),...fix});
+      await db.push(`votes/${s.day}`,{shift:s.id,doctor:chosenDoctor(),load:pick.load,t:Date.now(),...fix,dev:DEV,dk:DEV_KIND});
       voted[s.id]=1; LS.set("sk_voted2",voted);
     }
     r.className="status ok"; r.textContent=isAdmin?"تم الحفظ والاعتماد.":"شكراً! تم تحديث المناوبة.";
@@ -523,7 +553,7 @@ async function sha(s){const b=await crypto.subtle.digest("SHA-256",new TextEncod
 function adminMode(){
   buildShifts();
   $("geo").className="status ok"; $("geo").textContent="وضع الأدمن – لا يلزم التواجد في المركز";
-  $("form").hidden=false; $("aClear").hidden=false; $("aExp").hidden=false; $("admArea").hidden=true;
+  $("form").hidden=false; $("aClear").hidden=false; $("aExp").hidden=false; $("logBox").hidden=false; renderLog(); $("admArea").hidden=true;
   $("send").textContent="حفظ واعتماد"; $("send").classList.add("dark");
   holBtn();
 }
@@ -551,6 +581,38 @@ $("aExp").onclick=async()=>{
   try{ adminMap[s.id]={doctor:chosenDoctor(),t:Date.now(),exp:true}; await db.put("admin",adminMap); await refresh();
     r.className="status ok"; r.textContent=`حُفظ كطبيب متوقع لنوبة ${s.lab||s.sh.n} فقط`; }
   catch(e){ r.className="status err"; r.textContent="تعذّر الحفظ"; }
+};
+
+/* سجل الإدخالات والحظر (أدمن) */
+const hhmm = t => bh(t).toISOString().slice(11,16);
+let banArm=null;
+function shiftLabel(id){ const [d,k]=id.split("_"); const sh=SHIFTS.work.find(x=>x.k===k); const real=ymd(bh(Date.now()));
+  return `${d===real?"اليوم":d<real?"أمس":"غداً"} · ${sh?sh.n:k}`; }
+function renderLog(){
+  const banned=adminMap._banned||{}, cnt={};
+  for(const v of allVotes) if(v.dev) cnt[v.dev]=(cnt[v.dev]||0)+1;
+  const rows=[...allVotes].filter(v=>!v.admin).sort((a,b)=>b.t-a.t).slice(0,60);
+  $("logList").innerHTML = rows.length ? rows.map(v=>{
+    const b=v.dev&&banned[v.dev], lv=LOADS[+v.load];
+    const who = v.dev ? `جهاز ${esc(v.dev.slice(-4))} · ${esc(v.dk||"")} · ${cnt[v.dev]} إدخال` : "جهاز غير معروف (إدخال قديم)";
+    const btn = !v.dev ? "" : b ? `<span>محظور</span>` : `<button data-ban="${esc(v.dev)}">${banArm===v.dev?"تأكيد الحظر":"حظر"}</button>`;
+    return `<div class="lr ${b?"ban":""}"><div><b>${esc(fixName(v.doctor||"—"))}</b> · ${esc(lv?lv.t:"")}
+      <small>${esc(shiftLabel(v.shift))} · الساعة ${hhmm(v.t)} · ${who}</small></div>${btn}</div>`;
+  }).join("") : `<p class="logn">لا توجد إدخالات في آخر يومين.</p>`;
+  const bl=Object.keys(banned);
+  $("banList").innerHTML = bl.length ? bl.map(d=>`<div class="lr"><div>جهاز ${esc(d.slice(-4))}<small>حُظر ${esc(ymd(bh(banned[d].t||0)))}</small></div><button class="un" data-unban="${esc(d)}">إلغاء الحظر</button></div>`).join("")
+    : `<p class="logn">لا توجد أجهزة محظورة.</p>`;
+}
+$("logBox").onclick=async e=>{
+  const b=e.target.closest("[data-ban],[data-unban]"); if(!b) return;
+  const ban=b.dataset.ban, un=b.dataset.unban;
+  if(ban && banArm!==ban){ banArm=ban; renderLog(); return; }   // ضغطة ثانية للتأكيد
+  banArm=null;
+  const list={...(adminMap._banned||{})};
+  if(ban) list[ban]={t:Date.now()}; else delete list[un];
+  try{ adminMap._banned=list; await db.put("admin",adminMap); await refresh(); renderLog();
+    $("res").className="status ok"; $("res").textContent = ban ? "تم حظر الجهاز وإلغاء إدخالاته" : "أُلغي الحظر"; }
+  catch(err){ $("res").className="status err"; $("res").textContent="تعذّر الحفظ"; }
 };
 $("admOpen").onclick=()=>{ $("admLogin").hidden=!$("admLogin").hidden; if(!$("admLogin").hidden) $("pw").focus(); };
 $("pwGo").onclick=async()=>{
