@@ -516,17 +516,17 @@ let pick={shift:null,doctor:null,load:null}, fix=null, isAdmin=false, avail=[];
 // الأطباء المعتادون لكل نوبة؛ البقية تظهر باهتة ويمكن اختيارها مع تحذير
 const D = {sharaf:"دكتور سيد شرف المزعل", jaafar:"دكتور جعفر آل طوق", mamdouh:"دكتور ممدوح", raed:"دكتور سيد رائد الموسوي",
   ahmed:"دكتور أحمد", duha:"دكتورة ضحى", muath:"دكتور معاذ", kamal:"دكتور كمال", fathi:"دكتور حسين فتحي", med:"دكتور ميدكل 🧑🏻‍⚕️", medF:"دكتورة ميدكل 👩🏻‍⚕️"};
-function usualFor(sh){
-  if(!sh) return null;
-  const wd=new Date(sh.day+"T00:00:00Z").getUTCDay(), weekend=(wd===5||wd===6);
-  if(sh.sh.k==="day") return weekend ? null : [D.sharaf,D.jaafar,D.duha,D.raed];   // نهار الأحد – الخميس
-  if(sh.sh.k==="n2")  return [D.mamdouh,D.fathi,D.kamal];                          // آخر ليل كل الأيام
+// قائمة الأطباء المعتادين لنوبة معينة؛ dayDoc = طبيب نهار نفس اليوم (قد يواصل أول ليل)
+function usualList(day,k,dayDoc){
+  const wd=new Date(day+"T00:00:00Z").getUTCDay(), weekend=(wd===5||wd===6);
+  if(k==="day") return weekend ? null : [D.sharaf,D.jaafar,D.duha,D.raed];         // نهار الأحد – الخميس
+  if(k==="n2")  return [D.mamdouh,D.fathi,D.kamal];                                  // آخر ليل كل الأيام
   const list=[D.med,D.medF,D.muath,D.ahmed,D.duha,D.jaafar];                         // أول ليل كل الأيام
-  if(!isOff(sh.day)) list.push(D.raed);                                              // سيد رائد: أول ليل أيام العمل، وفي الإجازات فقط إذا كان طبيب النهار
-  const dayDoc=resolve(sh.day,"day").name;                                           // طبيب النهار قد يواصل
+  if(!isOff(day)) list.push(D.raed);                                                 // سيد رائد: أول ليل أيام العمل، وفي الإجازات فقط إذا كان طبيب النهار
   if(dayDoc){ const m=DOCTORS.find(x=>x===dayDoc) || (/ميدكل/.test(dayDoc)?(/^دكتورة/.test(dayDoc)?D.medF:D.med):null); if(m&&!list.includes(m)) list.push(m); }
   return list;
 }
+function usualFor(sh){ return sh ? usualList(sh.day, sh.sh.k, resolve(sh.day,"day").name) : null; }
 function isRare(){ const u=usualFor(pick.shift); return !!(u && pick.doctor && !u.includes(pick.doctor)); }
 function renderDocs(){
   const u=usualFor(pick.shift);
@@ -664,7 +664,12 @@ async function aiPredict(){
       w *= Math.pow(0.93, h.age);                                    // الأحدث أهم
       sc[h.doc]=(sc[h.doc]||0)+w;
     }
-    if(k==="n1"){ const dd=actual[`${day}_day`] || (aiCache[`${day}_day`]||{}).doc; if(dd && hist.some(h=>h.k==="n1"&&actual[`${h.d}_day`]===h.doc)) sc[dd]=(sc[dd]||0)*1.15; }
+    // تطبيق قواعد النوبات: لا يُتوقع طبيب غير معتاد (مثل سيد شرف أول ليل الإجازات إن لم يكن طبيب النهار)
+    let dd=null;
+    if(k==="n1"){ const kn=resolve(day,"day"); dd = (kn.src==="adm"||kn.src==="vote") ? canonDoc(kn.name) : (predict(day,"day")||{}).doc || null;
+      if(dd && sc[dd]) sc[dd]*=1.15; }
+    const allow=usualList(day,k,dd);
+    if(allow){ const f={}; for(const d in sc) if(allow.includes(d)) f[d]=sc[d]; if(Object.keys(f).length) { for(const d in sc) delete sc[d]; Object.assign(sc,f); } }
     const tot=Object.values(sc).reduce((a,b)=>a+b,0); if(!tot) return null;
     const best=Object.entries(sc).sort((a,b)=>b[1]-a[1]);
     return {doc:best[0][0], p:Math.round(best[0][1]/tot*100), alt:best[1]?best[1][0]:null};
