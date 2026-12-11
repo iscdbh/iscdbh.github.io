@@ -121,6 +121,12 @@ footer{position:relative;z-index:1;text-align:center;font-size:13px;opacity:.75;
 .lr button.un{background:#e5e7eb;color:#111}
 .blocked{position:fixed;inset:0;z-index:50;background:#0b0b0b;color:#ddd;display:flex;align-items:center;justify-content:center;text-align:center;padding:24px;font-size:18px}
 .blocked[hidden]{display:none}
+.opt.rare{opacity:.5;border-style:dashed;background:#fff}
+.opt.rare small{display:block;font-size:12px;color:#777}
+.opt.rare[aria-pressed=true]{opacity:1;border-style:solid;border-color:#d97706;background:#fff7ed}
+.warn{margin-top:16px;border:2px solid #f59e0b;background:#fffbeb;border-radius:14px;padding:14px;font-size:15px;line-height:1.7}
+.warn p{margin:0 0 8px}.wred{color:#b91c1c;font-weight:600}.wsum{font-size:17px}
+.wbtn{display:grid;grid-template-columns:1fr 1fr;gap:8px}.wbtn .send{margin-top:6px}
 .medl{display:block;margin-top:12px;font-size:14px;color:#444}
 .chk{display:flex;gap:10px;align-items:center;margin-top:14px;font-size:15px}
 .chk input{width:22px;height:22px}
@@ -232,6 +238,17 @@ footer{position:relative;z-index:1;text-align:center;font-size:13px;opacity:.75;
         <h5>الأجهزة المحظورة</h5>
         <div id="banList"></div>
       </details>
+      <div class="warn" id="warn" hidden>
+        <div id="warn1">
+          <p><b>تنبيه:</b> الخيارات التي أدخلتها غير متعارف عليها سابقاً. هل أنت متأكد من اسم الدكتور ووقت النوبة؟</p>
+          <p class="wred">تحذير: سوف يتم حظرك إذا كانت المعلومات خاطئة.</p>
+          <div class="wbtn"><button class="send" id="w1Yes">نعم</button><button class="send ghost" id="wNo">تراجع</button></div>
+        </div>
+        <div id="warn2" hidden>
+          <p class="wsum" id="wSum"></p>
+          <div class="wbtn"><button class="send" id="w2Yes">أنا متأكد</button><button class="send ghost" id="wNo2">تراجع</button></div>
+        </div>
+      </div>
       <div class="status" id="res"></div>
     </div>
     <div class="admin" id="admArea">
@@ -332,6 +349,8 @@ function current(ms=Date.now()){
 const DEFAULT_EXP = {work_day:EXPECTED_DAY, work_n1:"", work_n2:EXPECTED_N2, off_day:"", off_n1:"", off_n2:EXPECTED_N2};
 function expMap(){ return {...DEFAULT_EXP, ...((adminMap&&adminMap._expected)||{})}; }
 function expected(day, k){
+  const wd=new Date(day+"T00:00:00Z").getUTCDay();
+  if(k==="n1" && (wd===5||wd===6)) return "دكتور (ميدكل)";              // أول ليل الجمعة والسبت: ميدكل غالباً
   return expMap()[`${isOff(day)?"off":"work"}_${k}`] || null;
 }
 
@@ -469,7 +488,28 @@ addEventListener("resize",resize); resize(); requestAnimationFrame(draw);
 
 /* ===================== نموذج الإدخال (للمتواجدين وللأدمن) ===================== */
 let pick={shift:null,doctor:null,load:null}, fix=null, isAdmin=false, avail=[];
-$("docs").innerHTML = DOCTORS.map((d,i)=>`<button class="opt" data-d="${i}" aria-pressed="false">${esc(d)}</button>`).join("");
+// الأطباء المعتادون لكل نوبة؛ البقية تظهر باهتة ويمكن اختيارها مع تحذير
+const D = {sharaf:"دكتور سيد شرف المزعل", jaafar:"دكتور جعفر آل طوق", mamdouh:"دكتور ممدوح", raed:"دكتور سيد رائد الموسوي",
+  ahmed:"دكتور أحمد", duha:"دكتورة ضحى", muath:"دكتور معاذ", kamal:"دكتور كمال", fathi:"دكتور حسين فتحي", med:"دكتور (ميدكل)"};
+function usualFor(sh){
+  if(!sh) return null;
+  if(sh.sh.k==="day") return [D.sharaf,D.jaafar,D.duha,D.raed];
+  if(sh.sh.k==="n2")  return [D.mamdouh,D.fathi,D.kamal];
+  const wd=new Date(sh.day+"T00:00:00Z").getUTCDay();
+  if(wd===5||wd===6){                                              // أول ليل الجمعة والسبت
+    const list=[D.med,D.muath,D.ahmed,D.duha,D.jaafar];
+    const dayDoc=resolve(sh.day,"day").name;                         // طبيب النهار قد يواصل
+    if(dayDoc){ const m=DOCTORS.find(x=>x===dayDoc) || (/\(ميدكل\)/.test(dayDoc)?D.med:null); if(m&&!list.includes(m)) list.push(m); }
+    return list;
+  }
+  return null;                                                     // أول ليل أيام العمل: بلا قيود
+}
+function isRare(){ const u=usualFor(pick.shift); return !!(u && pick.doctor && !u.includes(pick.doctor)); }
+function renderDocs(){
+  const u=usualFor(pick.shift);
+  const order=DOCTORS.map((d,i)=>({d,i,rare:!!(u&&!u.includes(d)),o:u&&u.includes(d)?u.indexOf(d):99})).sort((a,b)=>a.rare-b.rare||(u?a.o-b.o:0));
+  $("docs").innerHTML=order.map(({d,i,rare})=>`<button class="opt${rare?" rare":""}" data-d="${i}" aria-pressed="${pick.doctor===d}">${esc(d)}${rare?"<small>غير معتاد لهذه النوبة</small>":""}</button>`).join("");
+}
 $("loads").innerHTML = LOADS.map(l=>`<button class="opt" data-l="${l.k}" aria-pressed="false">${l.t}<small>${l.s}</small></button>`).join("");
 const MEDICAL = "دكتور (ميدكل)";
 $("docs").onclick=e=>{const b=e.target.closest("[data-d]");if(!b)return;pick.doctor=DOCTORS[+b.dataset.d];mark("docs",b);
@@ -481,8 +521,9 @@ function chosenDoctor(){
   return n ? `دكتور ${n} (ميدكل)` : MEDICAL;
 }
 $("loads").onclick=e=>{const b=e.target.closest("[data-l]");if(!b)return;pick.load=+b.dataset.l;mark("loads",b)};
-$("shifts").onclick=e=>{const b=e.target.closest("[data-s]");if(!b)return;pick.shift=avail[+b.dataset.s];mark("shifts",b)};
-function mark(g,b){[...$(g).children].forEach(x=>x.setAttribute("aria-pressed",x===b));validate()}
+$("shifts").onclick=e=>{const b=e.target.closest("[data-s]");if(!b)return;pick.shift=avail[+b.dataset.s];mark("shifts",b);renderDocs()};
+function mark(g,b){[...$(g).children].forEach(x=>x.setAttribute("aria-pressed",x===b));rareOK=false;$("warn").hidden=true;validate()}
+let rareOK=false;
 function validate(){$("send").disabled=!(pick.shift&&pick.doctor&&pick.load!=null); $("aExp").disabled=!(pick.shift&&pick.doctor)}
 
 // النوبة الحالية + النوبة التالية إذا بقي على بدايتها ساعة أو أقل
@@ -509,12 +550,12 @@ function buildShifts(force=true){
   avail=next;
   const ci=Math.max(0,avail.findIndex(s=>s.id===current().id));
   $("shifts").innerHTML=avail.map((s,i)=>`<button class="opt" data-s="${i}" aria-pressed="${i===ci}">${esc(s.lab||s.sh.n)}</button>`).join("");
-  pick.shift=avail[ci]; validate();
+  pick.shift=avail[ci]; validate(); renderDocs();
 }
 function resetForm(){
   pick={shift:null,doctor:null,load:null};
   for(const g of ["docs","loads"]) [...$(g).children].forEach(x=>x.setAttribute("aria-pressed","false"));
-  $("medBox").hidden=true; $("medName").value="";
+  $("medBox").hidden=true; $("medName").value=""; rareOK=false; $("warn").hidden=true;
   buildShifts(); $("res").textContent="";
 }
 
@@ -543,6 +584,9 @@ addEventListener("keydown",e=>{if(e.key==="Escape")closeSheet()});
 $("send").onclick=async()=>{
   const r=$("res"), s=pick.shift, voted=LS.get("sk_voted2",{});
   if(!isAdmin && voted[s.id]){r.className="status err";r.textContent="سبق أن أرسلت تحديثاً لهذه النوبة من هذا الجهاز.";return}
+  if(!isAdmin && isRare() && !rareOK){                             // خيار غير معتاد: تأكيد على مرحلتين
+    $("warn").hidden=false; $("warn1").hidden=false; $("warn2").hidden=true; $("warn").scrollIntoView({block:"center"}); return;
+  }
   $("send").disabled=true; r.className="status"; r.innerHTML='<span class="spin"></span> جارٍ الإرسال…';
   try{
     if(isAdmin){
@@ -557,6 +601,16 @@ $("send").onclick=async()=>{
     await refresh(); setTimeout(closeSheet,1200);
   }catch(e){r.className="status err";r.textContent="تعذّر الإرسال، حاول مرة أخرى.";validate()}
 };
+
+
+/* تحذير الخيارات غير المعتادة */
+$("w1Yes").onclick=()=>{
+  const s=pick.shift, dn=DAYS[new Date(s.day+"T00:00:00Z").getUTCDay()];
+  $("wSum").textContent=`${chosenDoctor()} هو طبيب نوبة ${s.sh.n} (${s.sh.t}) ليوم ${dn}.`;
+  $("warn1").hidden=true; $("warn2").hidden=false;
+};
+$("w2Yes").onclick=()=>{ rareOK=true; $("warn").hidden=true; $("send").click(); };
+$("wNo").onclick=$("wNo2").onclick=()=>{ $("warn").hidden=true; };
 
 /* ===================== الأدمن ===================== */
 async function sha(s){const b=await crypto.subtle.digest("SHA-256",new TextEncoder().encode(s));return [...new Uint8Array(b)].map(x=>x.toString(16).padStart(2,"0")).join("")}
