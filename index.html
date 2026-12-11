@@ -119,6 +119,8 @@ footer{position:relative;z-index:1;text-align:center;font-size:13px;opacity:.75;
 .lr.ban{opacity:.45}.lr small{display:block;color:#666;font-size:12px}
 .lr button{flex:none;border:0;border-radius:10px;padding:8px 12px;min-height:40px;font:600 13px "Readex Pro",sans-serif;cursor:pointer;background:#fee2e2;color:#991b1b}
 .lr button.un{background:#e5e7eb;color:#111}
+.blocked{position:fixed;inset:0;z-index:50;background:#0b0b0b;color:#ddd;display:flex;align-items:center;justify-content:center;text-align:center;padding:24px;font-size:18px}
+.blocked[hidden]{display:none}
 .medl{display:block;margin-top:12px;font-size:14px;color:#444}
 .chk{display:flex;gap:10px;align-items:center;margin-top:14px;font-size:15px}
 .chk input{width:22px;height:22px}
@@ -126,6 +128,7 @@ footer{position:relative;z-index:1;text-align:center;font-size:13px;opacity:.75;
 </style>
 </head>
 <body>
+<div class="blocked" id="blocked" hidden><p>هذه الخدمة غير متاحة على هذا الجهاز.</p></div>
 <canvas id="cells" aria-hidden="true"></canvas>
 <div class="top">
   <span class="pill" id="visits">👁 زوار اليوم: —</span>
@@ -224,7 +227,7 @@ footer{position:relative;z-index:1;text-align:center;font-size:13px;opacity:.75;
       <button class="send ghost" id="aHolBtn" hidden></button>
       <details class="log" id="logBox" hidden>
         <summary>سجل الإدخالات وحظر الأجهزة</summary>
-        <p class="logn">الحظر صامت: الجهاز المحظور يرى «تم التحديث» لكن إدخالاته لا تُحتسب، وتُلغى إدخالاته السابقة أيضاً.</p>
+        <p class="logn">الجهاز المحظور يُمنع من فتح الموقع نهائياً، وتُلغى كل إدخالاته السابقة.</p>
         <div id="logList"></div>
         <h5>الأجهزة المحظورة</h5>
         <div id="banList"></div>
@@ -287,6 +290,12 @@ const DEV = (()=>{
   LS.set("sk_dev",id); try{ document.cookie=`skd=${id}; max-age=315360000; path=/; SameSite=Lax`; }catch(e){}
   return id;
 })();
+function blockSite(){
+  document.getElementById("blocked").hidden=false;
+  for(const id of ["veil","ad"]){ const e=document.getElementById(id); if(e) e.remove(); }
+  const m=document.querySelector("main"); if(m) m.remove();
+  const f=document.querySelector("footer"); if(f) f.remove();
+}
 const DEV_KIND = (u=>/iPhone/.test(u)?"آيفون":/iPad/.test(u)?"آيباد":/Android/.test(u)?"أندرويد":/Mac/.test(u)?"ماك":/Windows/.test(u)?"ويندوز":"جهاز آخر")(navigator.userAgent);
 const FB = CONFIG.firebase.replace(/\/$/,"");
 const db = {
@@ -361,6 +370,7 @@ async function refresh(){
     const [prev,next] = await Promise.all([db.get(`votes/${prevDay}`,{}), db.get(`votes/${nextDay}`,{})]);
     votesBy = {}; allVotes = [];
     const banned = adminMap._banned || {};
+    if(banned[DEV] && !isAdmin){ blockSite(); return; }          // جهاز محظور: يُمنع من الموقع كاملاً
     for(const v of [...Object.values(all||{}),...Object.values(prev||{}),...Object.values(next||{})]){
       if(!v || !v.shift) continue;
       allVotes.push(v);
@@ -595,7 +605,7 @@ function renderLog(){
   $("logList").innerHTML = rows.length ? rows.map(v=>{
     const b=v.dev&&banned[v.dev], lv=LOADS[+v.load];
     const who = v.dev ? `جهاز ${esc(v.dev.slice(-4))} · ${esc(v.dk||"")} · ${cnt[v.dev]} إدخال` : "جهاز غير معروف (إدخال قديم)";
-    const btn = !v.dev ? "" : b ? `<span>محظور</span>` : `<button data-ban="${esc(v.dev)}">${banArm===v.dev?"تأكيد الحظر":"حظر"}</button>`;
+    const btn = !v.dev ? "" : v.dev===DEV ? `<span>جهازك</span>` : b ? `<span>محظور</span>` : `<button data-ban="${esc(v.dev)}">${banArm===v.dev?"تأكيد الحظر":"حظر"}</button>`;
     return `<div class="lr ${b?"ban":""}"><div><b>${esc(fixName(v.doctor||"—"))}</b> · ${esc(lv?lv.t:"")}
       <small>${esc(shiftLabel(v.shift))} · الساعة ${hhmm(v.t)} · ${who}</small></div>${btn}</div>`;
   }).join("") : `<p class="logn">لا توجد إدخالات في آخر يومين.</p>`;
@@ -649,7 +659,7 @@ $("tipNext").onclick=showTip; showTip();
   addEventListener("keydown",e=>{ if(e.key==="Escape" && !ad.hidden) close(); });
 }
 
-refresh(); visits(); setInterval(()=>{refresh(); if($("veil").classList.contains("open")) buildShifts(false);},30000); setInterval(visits,60000);
+refresh(); visits(); setInterval(()=>{refresh(); if($("veil") && $("veil").classList.contains("open")) buildShifts(false);},30000); setInterval(visits,60000);
 }
 </script>
 </body>
