@@ -665,6 +665,18 @@ async function aiPredict(){
       w *= Math.pow(0.93, h.age);                                    // الأحدث أهم
       sc[h.doc]=(sc[h.doc]||0)+w;
     }
+    // نهار الإجازات (7 ص – 7 م): لا يتكرر نفس الطبيب يومين متتاليين، والتناوب: من يأخذ السبت يأخذ الجمعة التالية
+    if(k==="day" && isOff(day)){
+      const dOf = n => ymd(new Date(Date.parse(day+"T00:00:00Z")+n*864e5));
+      const yest = actual[`${dOf(-1)}_day`] || (k==="day" && isOff(dOf(-1)) ? (dayGuess[dOf(-1)]||null) : null);
+      if(wd===5){ const sat=actual[`${dOf(-6)}_day`]; if(sat) sc[sat]=(sc[sat]||0)+10; }      // الجمعة = طبيب السبت الماضي
+      if(wd===6){                                                                             // السبت: الأطول غياباً عن نهار الإجازات
+        const last={}; for(const h of hist) if(h.k==="day" && wk(h.wd)) last[h.doc]=Math.min(last[h.doc]??1e9, h.age);
+        const pool=Object.keys(last).filter(d=>d!==yest);
+        if(pool.length){ const due=pool.sort((a,b)=>last[b]-last[a])[0]; sc[due]=(sc[due]||0)+6; }
+      }
+      if(yest) delete sc[yest];
+    }
     // تطبيق قواعد النوبات: لا يُتوقع طبيب غير معتاد (مثل سيد شرف أول ليل الإجازات إن لم يكن طبيب النهار)
     let dd=null;
     if(k==="n1"){ const kn=resolve(day,"day"); dd = (kn.src==="adm"||kn.src==="vote") ? canonDoc(kn.name) : (predict(day,"day")||{}).doc || null;
@@ -673,9 +685,10 @@ async function aiPredict(){
     if(allow){ const f={}; for(const d in sc) if(allow.includes(d)) f[d]=sc[d]; if(Object.keys(f).length) { for(const d in sc) delete sc[d]; Object.assign(sc,f); } }
     const tot=Object.values(sc).reduce((a,b)=>a+b,0); if(!tot) return null;
     const best=Object.entries(sc).sort((a,b)=>b[1]-a[1]);
+    if(k==="day") dayGuess[day]=best[0][0];
     return {doc:best[0][0], p:Math.round(best[0][1]/tot*100), alt:best[1]?best[1][0]:null};
   }
-  const aiCache={};
+  const aiCache={}, dayGuess={};
   return {predict, n:hist.length};
 }
 let aiModel=null, aiAt=0;
