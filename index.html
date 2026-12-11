@@ -127,6 +127,13 @@ footer{position:relative;z-index:1;text-align:center;font-size:13px;opacity:.75;
 .warn{margin-top:16px;border:2px solid #f59e0b;background:#fffbeb;border-radius:14px;padding:14px;font-size:15px;line-height:1.7}
 .warn p{margin:0 0 8px}.wred{color:#b91c1c;font-weight:600}.wsum{font-size:17px}
 .wbtn{display:grid;grid-template-columns:1fr 1fr;gap:8px}.wbtn .send{margin-top:6px}
+.aiBtn{margin-top:14px;font:600 15px "Readex Pro",sans-serif;color:inherit;background:rgba(255,255,255,.1);border:1px solid rgba(255,255,255,.35);border-radius:999px;padding:10px 20px;min-height:44px;cursor:pointer}
+.ainote{font-size:13px;color:#666;margin:6px 0 12px}
+.aiday{margin-top:14px}.aiday h4{margin:0 0 6px;font-size:15px}
+.airow{display:flex;justify-content:space-between;gap:10px;align-items:center;border-top:1px solid #eee;padding:8px 0;font-size:15px}
+.airow small{display:block;font-size:12px;color:#777}
+.conf{flex:none;font-size:12px;font-weight:600;border-radius:999px;padding:4px 10px;white-space:nowrap}
+.conf.h{background:#dcfce7;color:#166534}.conf.m{background:#fef9c3;color:#854d0e}.conf.l{background:#f3f4f6;color:#4b5563}
 .medl{display:block;margin-top:12px;font-size:14px;color:#444}
 .chk{display:flex;gap:10px;align-items:center;margin-top:14px;font-size:15px}
 .chk input{width:22px;height:22px}
@@ -201,6 +208,7 @@ footer{position:relative;z-index:1;text-align:center;font-size:13px;opacity:.75;
 
   <button class="cta" id="open">أنا داخل المبنى – حدّث الدكتور المناوب</button>
   <p class="note">التحديث متاح فقط لمن يتواجد فعلياً داخل مجمع السلمانية الطبي، ويُتحقق من ذلك عبر موقع جهازك.</p>
+  <button class="aiBtn" id="aiOpen">✨ توقع الذكاء الاصطناعي</button>
 </main>
 <footer>هذه صفحة تطوعية من ابتكارات مرضى السكلر، وليست لها علاقة بأي جهة رسمية.<div id="vtotal" style="margin-top:8px"></div></footer>
 
@@ -209,6 +217,14 @@ footer{position:relative;z-index:1;text-align:center;font-size:13px;opacity:.75;
     <button class="x" id="adX" aria-label="إغلاق">×</button>
     <p class="adT" id="adT">رحم الله من يقرأ لروحه الفاتحة</p>
     <img src="condolence.jpg" alt="إنا لله وإنا إليه راجعون. انتقل إلى رحمة الله الشاب محمد طارش من سكنة منطقة بني جمرة، وسبب الوفاة نوبة سكلر حادة. الفاتحة" width="1199" height="1312">
+  </div>
+</div>
+<div class="veil" id="aiVeil" role="dialog" aria-modal="true" aria-labelledby="aiT">
+  <div class="sheet">
+    <button class="x" id="aiClose" aria-label="إغلاق">×</button>
+    <h2 id="aiT">✨ توقع الذكاء الاصطناعي</h2>
+    <p class="ainote">توقع تقريبي مبني على المناوبات المسجلة في الأيام السابقة، ويتحسن كلما زادت البيانات. قد لا يكون دقيقاً.</p>
+    <div id="aiList"><p class="ainote"><span class="spin"></span> جارٍ التحليل…</p></div>
   </div>
 </div>
 <div class="veil" id="veil" role="dialog" aria-modal="true" aria-labelledby="sh">
@@ -309,7 +325,7 @@ const DEV = (()=>{
 })();
 function blockSite(){
   document.getElementById("blocked").hidden=false;
-  for(const id of ["veil","ad"]){ const e=document.getElementById(id); if(e) e.remove(); }
+  for(const id of ["veil","ad","aiVeil"]){ const e=document.getElementById(id); if(e) e.remove(); }
   const m=document.querySelector("main"); if(m) m.remove();
   const f=document.querySelector("footer"); if(f) f.remove();
 }
@@ -608,6 +624,71 @@ $("w1Yes").onclick=()=>{
 };
 $("w2Yes").onclick=()=>{ rareOK=true; $("warn").hidden=true; $("send").click(); };
 $("wNo").onclick=$("wNo2").onclick=()=>{ $("warn").hidden=true; };
+
+
+/* ===================== توقع الذكاء الاصطناعي ===================== */
+// يحلل المناوبات السابقة (المعتمد ثم رأي الأغلبية) ويحسب لكل نوبة قادمة الطبيب الأرجح ونسبة الثقة
+function canonDoc(n){ n=fixName(n||""); return /ميدكل/.test(n) ? (/^دكتورة/.test(n)?"دكتورة ميدكل 👩🏻‍⚕️":"دكتور ميدكل 🧑🏻‍⚕️") : n; }
+async function aiPredict(){
+  const [votes, adm] = await Promise.all([db.get("votes",{}), db.get("admin",{})]);
+  const banned=(adm&&adm._banned)||{}, byShift={};
+  for(const day in (votes||{})) for(const v of Object.values(votes[day]||{})){
+    if(!v||!v.shift||!v.doctor||(v.dev&&banned[v.dev])) continue; (byShift[v.shift] ||= []).push(v);
+  }
+  const actual={};                                                   // النوبة → الطبيب الفعلي
+  const ids=new Set([...Object.keys(byShift), ...Object.keys(adm||{}).filter(k=>!k.startsWith("_"))]);
+  for(const id of ids){
+    const a=adm&&adm[id];
+    if(a && !a.exp) { actual[id]=canonDoc(a.doctor); continue; }
+    const mj=majority(byShift[id]||[],"doctor"); if(mj) actual[id]=canonDoc(mj.val);
+  }
+  const today=ymd(bh(Date.now())), now=Date.parse(today+"T00:00:00Z");
+  const hist=Object.entries(actual).map(([id,doc])=>{ const [d,k]=id.split("_"); return {d,k,doc,wd:new Date(d+"T00:00:00Z").getUTCDay(),age:(now-Date.parse(d+"T00:00:00Z"))/864e5}; })
+    .filter(h=>h.age>0);
+  const wk = wd => (wd===5||wd===6);
+  function predict(day,k){
+    const wd=new Date(day+"T00:00:00Z").getUTCDay(), sc={};
+    for(const h of hist){
+      if(h.k!==k) continue;
+      let w = h.wd===wd ? 3 : (wk(h.wd)===wk(wd) ? 1 : 0.15);          // نفس اليوم من الأسبوع أقوى
+      w *= Math.pow(0.93, h.age);                                    // الأحدث أهم
+      sc[h.doc]=(sc[h.doc]||0)+w;
+    }
+    if(k==="n1"){ const dd=actual[`${day}_day`] || (aiCache[`${day}_day`]||{}).doc; if(dd && hist.some(h=>h.k==="n1"&&actual[`${h.d}_day`]===h.doc)) sc[dd]=(sc[dd]||0)*1.15; }
+    const tot=Object.values(sc).reduce((a,b)=>a+b,0); if(!tot) return null;
+    const best=Object.entries(sc).sort((a,b)=>b[1]-a[1]);
+    return {doc:best[0][0], p:Math.round(best[0][1]/tot*100), alt:best[1]?best[1][0]:null};
+  }
+  const aiCache={}, out=[];
+  for(let i=0;i<7;i++){
+    const day=ymd(new Date(Date.parse(today+"T00:00:00Z")+i*864e5));
+    const rows=SHIFTS[isOff(day)?"off":"work"].map(sh=>{
+      const id=`${day}_${sh.k}`, known=resolve(day,sh.k);
+      const pr = (known.src==="adm"||known.src==="vote") ? {doc:canonDoc(known.name),p:100,known:true} : predict(day,sh.k);
+      if(pr) aiCache[id]=pr; return {sh,pr};
+    });
+    out.push({day,rows});
+  }
+  return {out, n:hist.length};
+}
+async function aiShow(){
+  $("aiList").innerHTML='<p class="ainote"><span class="spin"></span> جارٍ التحليل…</p>';
+  try{
+    const {out,n}=await aiPredict(), real=ymd(bh(Date.now()));
+    $("aiList").innerHTML=`<p class="ainote">حُللت ${n} مناوبة سابقة.</p>`+out.map(({day,rows})=>{
+      const dn=DAYS[new Date(day+"T00:00:00Z").getUTCDay()], lab=day===real?"اليوم":`${dn} ${+day.slice(8)}/${+day.slice(5,7)}`;
+      return `<div class="aiday"><h4>${esc(day===real?`اليوم (${dn})`:lab)}</h4>`+rows.map(({sh,pr})=>{
+        if(!pr) return `<div class="airow"><div>${esc(sh.n)}<small>${esc(sh.t)}</small></div><span class="conf l">لا توجد بيانات</span></div>`;
+        const c = pr.known ? ["h","مؤكَّد"] : pr.p>=70 ? ["h",`ثقة ${pr.p}%`] : pr.p>=45 ? ["m",`ثقة ${pr.p}%`] : ["l",`ثقة ${pr.p}%`];
+        return `<div class="airow"><div><b>${esc(pr.doc)}</b><small>${esc(sh.n)} · ${esc(sh.t)}${!pr.known&&pr.alt&&pr.p<70?` · أو ${esc(pr.alt)}`:""}</small></div><span class="conf ${c[0]}">${c[1]}</span></div>`;
+      }).join("")+`</div>`;
+    }).join("");
+  }catch(e){ $("aiList").innerHTML='<p class="ainote">تعذّر التحليل، حاول لاحقاً.</p>'; }
+}
+$("aiOpen").onclick=()=>{ $("aiVeil").classList.add("open"); aiShow(); };
+$("aiClose").onclick=()=>$("aiVeil").classList.remove("open");
+$("aiVeil").onclick=e=>{ if(e.target.id==="aiVeil") $("aiVeil").classList.remove("open"); };
+addEventListener("keydown",e=>{ if(e.key==="Escape") $("aiVeil").classList.remove("open"); });
 
 /* ===================== الأدمن ===================== */
 async function sha(s){const b=await crypto.subtle.digest("SHA-256",new TextEncoder().encode(s));return [...new Uint8Array(b)].map(x=>x.toString(16).padStart(2,"0")).join("")}
