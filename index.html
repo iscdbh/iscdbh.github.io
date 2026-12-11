@@ -223,7 +223,7 @@ footer{position:relative;z-index:1;text-align:center;font-size:13px;opacity:.75;
       <div class="grid" id="docs"></div>
       <div id="medBox" hidden>
         <label for="medName" class="medl">تعرف اسم الدكتور؟ اكتبه هنا (اختياري)</label>
-        <input class="fld" id="medName" maxlength="40" placeholder="مثال: محمد" autocomplete="off">
+        <input class="fld" id="medName" maxlength="40" placeholder="مثال: دكتور حسين العجيمي" autocomplete="off">
       </div>
       <h3>عدد المرضى</h3>
       <div class="grid" id="loads"></div>
@@ -277,7 +277,7 @@ const CONFIG = {
   // إجازات رسمية ثابتة (MM-DD) – أضف الإجازات الدينية من لوحة الأدمن
   holidays: []   // لا إجازات ثابتة: الجمعة والسبت تلقائياً، وغيرها يحددها الأدمن فقط
 };
-const DOCTORS = ["دكتور سيد شرف المزعل","دكتور جعفر آل طوق","دكتور ممدوح","دكتور سيد رائد الموسوي","دكتور أحمد","دكتورة ضحى","دكتور معاذ","دكتور كمال","دكتور حسين فتحي","دكتور (ميدكل)"];
+const DOCTORS = ["دكتور سيد شرف المزعل","دكتور جعفر آل طوق","دكتور ممدوح","دكتور سيد رائد الموسوي","دكتور أحمد","دكتورة ضحى","دكتور معاذ","دكتور كمال","دكتور حسين فتحي","دكتور ميدكل 🧑🏻‍⚕️","دكتورة ميدكل 👩🏻‍⚕️"];
 const EXPECTED_DAY = "دكتور سيد شرف المزعل";   // النهار: الأحد – الخميس (عدا الإجازات)
 const EXPECTED_N2  = "دكتور ممدوح";      // آخر ليل: كل أيام الأسبوع
 const SHIFTS = {
@@ -350,7 +350,7 @@ const DEFAULT_EXP = {work_day:EXPECTED_DAY, work_n1:"", work_n2:EXPECTED_N2, off
 function expMap(){ return {...DEFAULT_EXP, ...((adminMap&&adminMap._expected)||{})}; }
 function expected(day, k){
   const wd=new Date(day+"T00:00:00Z").getUTCDay();
-  if(k==="n1" && (wd===5||wd===6)) return "دكتور (ميدكل)";              // أول ليل الجمعة والسبت: ميدكل غالباً
+  if(k==="n1") return "دكتور ميدكل 🧑🏻‍⚕️";                                          // أول ليل: ميدكل غالباً (كل الأيام)
   return expMap()[`${isOff(day)?"off":"work"}_${k}`] || null;
 }
 
@@ -366,7 +366,7 @@ const ago = t => { const m=Math.round((Date.now()-t)/60000); return m<1?"الآ�
 const esc = s => String(s).replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 
 let cur, adminMap={}, votesBy={}, allVotes=[], shown="";
-const fixName = n => n==="سيد شرف المزعل" ? "دكتور سيد شرف المزعل" : n;   // إدخالات قديمة قبل إضافة اللقب
+const fixName = n => n==="سيد شرف المزعل" ? "دكتور سيد شرف المزعل" : n==="دكتور (ميدكل)" ? "دكتور ميدكل 🧑🏻‍⚕️" : n;   // إدخالات قديمة قبل إضافة اللقب
 function resolve(day,k){
   const id=`${day}_${k}`;
   const a=adminMap[id];
@@ -490,19 +490,16 @@ addEventListener("resize",resize); resize(); requestAnimationFrame(draw);
 let pick={shift:null,doctor:null,load:null}, fix=null, isAdmin=false, avail=[];
 // الأطباء المعتادون لكل نوبة؛ البقية تظهر باهتة ويمكن اختيارها مع تحذير
 const D = {sharaf:"دكتور سيد شرف المزعل", jaafar:"دكتور جعفر آل طوق", mamdouh:"دكتور ممدوح", raed:"دكتور سيد رائد الموسوي",
-  ahmed:"دكتور أحمد", duha:"دكتورة ضحى", muath:"دكتور معاذ", kamal:"دكتور كمال", fathi:"دكتور حسين فتحي", med:"دكتور (ميدكل)"};
+  ahmed:"دكتور أحمد", duha:"دكتورة ضحى", muath:"دكتور معاذ", kamal:"دكتور كمال", fathi:"دكتور حسين فتحي", med:"دكتور ميدكل 🧑🏻‍⚕️", medF:"دكتورة ميدكل 👩🏻‍⚕️"};
 function usualFor(sh){
   if(!sh) return null;
-  if(sh.sh.k==="day") return [D.sharaf,D.jaafar,D.duha,D.raed];
-  if(sh.sh.k==="n2")  return [D.mamdouh,D.fathi,D.kamal];
-  const wd=new Date(sh.day+"T00:00:00Z").getUTCDay();
-  if(wd===5||wd===6){                                              // أول ليل الجمعة والسبت
-    const list=[D.med,D.muath,D.ahmed,D.duha,D.jaafar];
-    const dayDoc=resolve(sh.day,"day").name;                         // طبيب النهار قد يواصل
-    if(dayDoc){ const m=DOCTORS.find(x=>x===dayDoc) || (/\(ميدكل\)/.test(dayDoc)?D.med:null); if(m&&!list.includes(m)) list.push(m); }
-    return list;
-  }
-  return null;                                                     // أول ليل أيام العمل: بلا قيود
+  const wd=new Date(sh.day+"T00:00:00Z").getUTCDay(), weekend=(wd===5||wd===6);
+  if(sh.sh.k==="day") return weekend ? null : [D.sharaf,D.jaafar,D.duha,D.raed];   // نهار الأحد – الخميس
+  if(sh.sh.k==="n2")  return [D.mamdouh,D.fathi,D.kamal];                          // آخر ليل كل الأيام
+  const list=[D.med,D.medF,D.muath,D.ahmed,D.duha,D.jaafar];                         // أول ليل كل الأيام
+  const dayDoc=resolve(sh.day,"day").name;                                           // طبيب النهار قد يواصل
+  if(dayDoc){ const m=DOCTORS.find(x=>x===dayDoc) || (/ميدكل/.test(dayDoc)?(/^دكتورة/.test(dayDoc)?D.medF:D.med):null); if(m&&!list.includes(m)) list.push(m); }
+  return list;
 }
 function isRare(){ const u=usualFor(pick.shift); return !!(u && pick.doctor && !u.includes(pick.doctor)); }
 function renderDocs(){
@@ -511,14 +508,14 @@ function renderDocs(){
   $("docs").innerHTML=order.map(({d,i,rare})=>`<button class="opt${rare?" rare":""}" data-d="${i}" aria-pressed="${pick.doctor===d}">${esc(d)}${rare?"<small>غير معتاد لهذه النوبة</small>":""}</button>`).join("");
 }
 $("loads").innerHTML = LOADS.map(l=>`<button class="opt" data-l="${l.k}" aria-pressed="false">${l.t}<small>${l.s}</small></button>`).join("");
-const MEDICAL = "دكتور (ميدكل)";
+const MEDS = {"دكتور ميدكل 🧑🏻‍⚕️":{t:"دكتور",ph:"مثال: دكتور حسين العجيمي"}, "دكتورة ميدكل 👩🏻‍⚕️":{t:"دكتورة",ph:"مثال: دكتورة فاطمة"}};
 $("docs").onclick=e=>{const b=e.target.closest("[data-d]");if(!b)return;pick.doctor=DOCTORS[+b.dataset.d];mark("docs",b);
-  $("medBox").hidden = pick.doctor!==MEDICAL; if(!$("medBox").hidden) $("medName").focus();};
+  const md=MEDS[pick.doctor]; $("medBox").hidden=!md; if(md){ $("medName").placeholder=md.ph; $("medName").focus(); }};
 // اسم الطبيب النهائي: إن اختار ميدكل وكتب اسماً → "دكتور الاسم (ميدكل)"
 function chosenDoctor(){
-  if(pick.doctor!==MEDICAL) return pick.doctor;
-  const n=$("medName").value.replace(/\s+/g," ").trim().replace(/^(دكتورة|دكتور|الدكتور|د\.?)\s*/,"").slice(0,40);
-  return n ? `دكتور ${n} (ميدكل)` : MEDICAL;
+  const md=MEDS[pick.doctor]; if(!md) return pick.doctor;
+  const n=$("medName").value.replace(/\s+/g," ").trim().replace(/^(الدكتورة|الدكتور|دكتورة|دكتور|د\.?)\s*/,"").slice(0,40);
+  return n ? `${md.t} ${n} (ميدكل)` : pick.doctor;
 }
 $("loads").onclick=e=>{const b=e.target.closest("[data-l]");if(!b)return;pick.load=+b.dataset.l;mark("loads",b)};
 $("shifts").onclick=e=>{const b=e.target.closest("[data-s]");if(!b)return;pick.shift=avail[+b.dataset.s];mark("shifts",b);renderDocs()};
