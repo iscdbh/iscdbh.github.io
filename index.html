@@ -513,6 +513,7 @@ function usualFor(sh){
   if(sh.sh.k==="day") return weekend ? null : [D.sharaf,D.jaafar,D.duha,D.raed];   // نهار الأحد – الخميس
   if(sh.sh.k==="n2")  return [D.mamdouh,D.fathi,D.kamal];                          // آخر ليل كل الأيام
   const list=[D.med,D.medF,D.muath,D.ahmed,D.duha,D.jaafar];                         // أول ليل كل الأيام
+  if(!isOff(sh.day)) list.push(D.raed);                                              // سيد رائد: أول ليل أيام العمل، وفي الإجازات فقط إذا كان طبيب النهار
   const dayDoc=resolve(sh.day,"day").name;                                           // طبيب النهار قد يواصل
   if(dayDoc){ const m=DOCTORS.find(x=>x===dayDoc) || (/ميدكل/.test(dayDoc)?(/^دكتورة/.test(dayDoc)?D.medF:D.med):null); if(m&&!list.includes(m)) list.push(m); }
   return list;
