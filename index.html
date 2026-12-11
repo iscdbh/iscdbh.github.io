@@ -134,7 +134,7 @@ footer{position:relative;z-index:1;text-align:center;font-size:13px;opacity:.75;
 .slides.on{display:flex;gap:12px;overflow-x:auto;scroll-snap-type:x mandatory;scrollbar-width:none}
 .slides.on::-webkit-scrollbar{display:none}
 .slides.on>.today{flex:0 0 100%;scroll-snap-align:start}
-.today.ai .sh{border-style:dashed}.today.ai .s{opacity:.85}
+.today.ai .sh{border-style:dashed}.today.ai .wh{display:block;font-weight:600;opacity:.95}.today.ai .s{opacity:.85}
 .aiBtn{margin-top:14px;font:600 15px "Readex Pro",sans-serif;color:inherit;background:rgba(255,255,255,.1);border:1px solid rgba(255,255,255,.35);border-radius:999px;padding:10px 20px;min-height:44px;cursor:pointer}
 .ainote{font-size:13px;color:#666;margin:6px 0 12px}
 .aiday{margin-top:14px}.aiday h4{margin:0 0 6px;font-size:15px}
@@ -314,6 +314,7 @@ const LOADS = [
   {k:2,t:"مرتفع",s:"أكثر من ١٥",h1:"#ea6a12",h2:"#9a3f05",g:"#ffbb80",b1:"#2e1203",b2:"#6b2a06"},
   {k:3,t:"مرتفع جداً",s:"أكثر من عشرين",h1:"#dc2626",h2:"#8b1010",g:"#ff9090",b1:"#2a0505",b2:"#6b0b0b"}
 ];
+const MONTHS = ["يناير","فبراير","مارس","أبريل","مايو","يونيو","يوليو","أغسطس","سبتمبر","أكتوبر","نوفمبر","ديسمبر"];
 const DAYS = ["الأحد","الاثنين","الثلاثاء","الأربعاء","الخميس","الجمعة","السبت"];
 
 const $ = id => document.getElementById(id);
@@ -654,7 +655,7 @@ async function aiPredict(){
   }
   const today=ymd(bh(Date.now())), now=Date.parse(today+"T00:00:00Z");
   const hist=Object.entries(actual).map(([id,doc])=>{ const [d,k]=id.split("_"); return {d,k,doc,wd:new Date(d+"T00:00:00Z").getUTCDay(),age:(now-Date.parse(d+"T00:00:00Z"))/864e5}; })
-    .filter(h=>h.age>0);
+    .filter(h=>h.age>=0);                                           // يشمل ما تأكد اليوم (يفيد توقع الغد)
   const wk = wd => (wd===5||wd===6);
   function predict(day,k){
     const wd=new Date(day+"T00:00:00Z").getUTCDay(), sc={};
@@ -682,10 +683,16 @@ async function renderAI(){
   const box=$("aiSlide");
   try{
     if(!aiModel || Date.now()-aiAt>10*60e3){ aiModel=await aiPredict(); aiAt=Date.now(); }
+    const real=ymd(bh(Date.now()));
     box.innerHTML=todayRows.map(({day,s,now,t})=>{
-      const pr=aiModel.predict(day,s.k);
+      // إذا تأكد طبيب النوبة أو انتهت، نتوقع نفس النوبة في اليوم التالي
+      const kn=resolve(day,s.k).src, done = kn==="adm"||kn==="vote"||startMs(day,s.e)<=Date.now();
+      let d=day, sh=s, tt=t;
+      if(done){ d=ymd(new Date(Date.parse(day+"T00:00:00Z")+864e5)); sh=SHIFTS[isOff(d)?"off":"work"].find(x=>x.k===s.k); tt=sh.t; }
+      const pr=aiModel.predict(d,sh.k);
+      const when = d===real ? "اليوم" : `${d>real?"غداً":""} ${DAYS[new Date(d+"T00:00:00Z").getUTCDay()]} ${+d.slice(8)} ${MONTHS[+d.slice(5,7)-1]}`.trim();
       const sub = !pr ? "لا توجد بيانات كافية" : `${pr.p}%` + (pr.p<60&&pr.alt?` · أو ${pr.alt}`:"");
-      return `<div class="sh ${now?"now":""}"><div><b>${esc(s.n)}</b><span class="t">${esc(t)}</span></div>
+      return `<div class="sh ${now&&!done?"now":""}"><div><b>${esc(sh.n)}</b><span class="t">${esc(tt)}</span><span class="t wh">${esc(when)}</span></div>
         <div><span class="d">${esc(pr?pr.doc:"—")}</span><span class="s">${esc(sub)}</span></div></div>`;
     }).join("");
   }catch(e){ box.innerHTML='<div class="sh"><div>تعذّر التحليل، حاول لاحقاً.</div></div>'; }
