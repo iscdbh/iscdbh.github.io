@@ -142,6 +142,8 @@ footer{position:relative;z-index:1;text-align:center;font-size:13px;opacity:.75;
 .airow small{display:block;font-size:12px;color:#777}
 .conf{flex:none;font-size:12px;font-weight:600;border-radius:999px;padding:4px 10px;white-space:nowrap}
 .conf.h{background:#dcfce7;color:#166534}.conf.m{background:#fef9c3;color:#854d0e}.conf.l{background:#f3f4f6;color:#4b5563}
+.locked{grid-column:1/-1;background:#f0fdf4;border:2px solid #86efac;border-radius:14px;padding:12px;font-size:15px;line-height:1.6}
+.locked small{display:block;color:#555;font-size:13px}
 .medl{display:block;margin-top:12px;font-size:14px;color:#444}
 .chk{display:flex;gap:10px;align-items:center;margin-top:14px;font-size:15px}
 .chk input{width:22px;height:22px}
@@ -421,6 +423,7 @@ async function refresh(){
       if(v.dev && banned[v.dev]) continue;                      // أجهزة محظورة: تُتجاهل إدخالاتها
       (votesBy[v.shift] ||= []).push(v);
     }
+    autoBan(banned);
     if(isAdmin && !$("logBox").hidden) renderLog();
   }catch(e){ $("tag").textContent="تعذّر الاتصال بالخادم"; return; }
 
@@ -528,8 +531,15 @@ function usualList(day,k,dayDoc){
   return list;
 }
 function usualFor(sh){ return sh ? usualList(sh.day, sh.sh.k, resolve(sh.day,"day").name) : null; }
-function isRare(){ const u=usualFor(pick.shift); return !!(u && pick.doctor && !u.includes(pick.doctor)); }
+// إذا اعتمد الأدمن طبيب النوبة، لا يمكن للزوار تغييره حتى نهاية النوبة
+function lockedDoc(sh){ const a=sh&&adminMap[sh.id]; return (!isAdmin && a && !a.exp) ? fixName(a.doctor) : null; }
+function isRare(){ if(lockedDoc(pick.shift)) return false; const u=usualFor(pick.shift); return !!(u && pick.doctor && !u.includes(pick.doctor)); }
 function renderDocs(){
+  const lk=lockedDoc(pick.shift);
+  if(lk){ pick.doctor=lk; pick._lk=true; $("medBox").hidden=true;
+    $("docs").innerHTML=`<div class="locked">🔒 طبيب هذه النوبة معتمد: <b>${esc(lk)}</b><small>لا يمكن تغييره حتى نهاية النوبة، ويمكنك تحديث عدد المرضى فقط.</small></div>`;
+    validate(); return; }
+  if(pick._lk || (pick.doctor && !DOCTORS.includes(pick.doctor))){ pick.doctor=null; pick._lk=false; }
   const u=usualFor(pick.shift);
   const order=DOCTORS.map((d,i)=>({d,i,rare:!!(u&&!u.includes(d)),o:u&&u.includes(d)?u.indexOf(d):99})).sort((a,b)=>a.rare-b.rare||(u?a.o-b.o:0));
   $("docs").innerHTML=order.map(({d,i,rare})=>`<button class="opt${rare?" rare":""}" data-d="${i}" aria-pressed="${pick.doctor===d}">${esc(d)}${rare?"<small>غير معتاد لهذه النوبة</small>":""}</button>`).join("");
@@ -540,6 +550,7 @@ $("docs").onclick=e=>{const b=e.target.closest("[data-d]");if(!b)return;pick.doc
   const md=MEDS[pick.doctor]; $("medBox").hidden=!md; if(md){ $("medName").placeholder=md.ph; $("medName").focus(); }};
 // اسم الطبيب النهائي: إن اختار ميدكل وكتب اسماً → "دكتور الاسم (ميدكل)"
 function chosenDoctor(){
+  const lk=lockedDoc(pick.shift); if(lk) return lk;
   const md=MEDS[pick.doctor]; if(!md) return pick.doctor;
   const n=$("medName").value.replace(/\s+/g," ").trim().replace(/^(الدكتورة|الدكتور|دكتورة|دكتور|د\.?)\s*/,"").slice(0,40);
   return n ? `${md.t} ${n} (ميدكل)` : pick.doctor;
@@ -618,7 +629,7 @@ $("send").onclick=async()=>{
       adminMap[s.id]={doctor:chosenDoctor(),t:Date.now()}; await db.put("admin",adminMap);
       await db.push(`votes/${day}`,{shift:s.id,doctor:chosenDoctor(),load:pick.load,t:Date.now(),admin:true});
     }else{
-      await db.push(`votes/${s.day}`,{shift:s.id,doctor:chosenDoctor(),load:pick.load,t:Date.now(),...fix,dev:DEV,dk:DEV_KIND});
+      await db.push(`votes/${s.day}`,{shift:s.id,doctor:chosenDoctor(),load:pick.load,t:Date.now(),...fix,dev:DEV,dk:DEV_KIND,...(isRare()?{rare:true}:{})});
       voted[s.id]=1; LS.set("sk_voted2",voted);
     }
     r.className="status ok"; r.textContent=isAdmin?"تم الحفظ والاعتماد.":"شكراً! تم تحديث المناوبة.";
@@ -728,6 +739,24 @@ new IntersectionObserver(es=>{ for(const en of es) if(en.isIntersecting)
   [...$("aiTabs").children].forEach(b=>b.setAttribute("aria-pressed", b.dataset.go===en.target.id)); },
   {root:$("slides"), threshold:.6}).observe($("today"));
 
+
+/* حظر تلقائي: إذا أدخل 3 أجهزة أو أكثر أسماء غير معتادة في نفس النوبة، تُحظر كلها (إلا من وافق ما اعتمده الأدمن) */
+const AUTO_BAN_MIN = 3;
+async function autoBan(banned){
+  const g={};
+  for(const v of allVotes){
+    if(!v.rare || !v.dev || v.admin || banned[v.dev]) continue;
+    const a=adminMap[v.shift]; if(a && !a.exp && fixName(a.doctor)===fixName(v.doctor)) continue;   // كان محقاً
+    (g[v.shift] ||= new Set()).add(v.dev);
+  }
+  for(const id in g){
+    if(g[id].size < AUTO_BAN_MIN) continue;
+    for(const d of g[id]){
+      try{ await db.put(`admin/_banned/${d}`,{t:Date.now(),auto:true,shift:id}); (adminMap._banned ||= {})[d]={t:Date.now(),auto:true,shift:id}; }catch(e){}
+    }
+  }
+}
+
 /* ===================== الأدمن ===================== */
 async function sha(s){const b=await crypto.subtle.digest("SHA-256",new TextEncoder().encode(s));return [...new Uint8Array(b)].map(x=>x.toString(16).padStart(2,"0")).join("")}
 function adminMode(){
@@ -780,7 +809,7 @@ function renderLog(){
       <small>${esc(shiftLabel(v.shift))} · الساعة ${hhmm(v.t)} · ${who}</small></div>${btn}</div>`;
   }).join("") : `<p class="logn">لا توجد إدخالات في آخر يومين.</p>`;
   const bl=Object.keys(banned);
-  $("banList").innerHTML = bl.length ? bl.map(d=>`<div class="lr"><div>جهاز ${esc(d.slice(-4))}<small>حُظر ${esc(ymd(bh(banned[d].t||0)))}</small></div><button class="un" data-unban="${esc(d)}">إلغاء الحظر</button></div>`).join("")
+  $("banList").innerHTML = bl.length ? bl.map(d=>`<div class="lr"><div>جهاز ${esc(d.slice(-4))}<small>حُظر ${esc(ymd(bh(banned[d].t||0)))}${banned[d].auto?" · تلقائياً":""}</small></div><button class="un" data-unban="${esc(d)}">إلغاء الحظر</button></div>`).join("")
     : `<p class="logn">لا توجد أجهزة محظورة.</p>`;
 }
 $("logBox").onclick=async e=>{
