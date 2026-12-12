@@ -3,6 +3,13 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="robots" content="noindex,nofollow">
+<script>
+// قفل المنصة بكلمة مرور (كلمة المنصة أو كلمات الأدمن). تُحفظ بعد أول دخول على هذا الجهاز.
+window.GATE_HASHES=["93550c769715834bef20a5b99a203d580e8d29c8b1fa48c3cb9bd9073543b7e5","a46868ba6df45fea8ec51207d8d557fe35f7e4fc1ebe3a23af5c35fca0903143","5bab99bd46a439edbb5fb793622e39b5a776de8c34e934e2778ddce2973755f2"];
+try{ if(!window.GATE_HASHES.includes(JSON.parse(localStorage.getItem("sk_gate")||'""'))) document.documentElement.classList.add("gated"); }
+catch(e){ document.documentElement.classList.add("gated"); }
+</script>
 <title>آي سكلر | i SCD</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Readex+Pro:wght@300;400;600;800&display=swap" rel="stylesheet">
@@ -144,6 +151,14 @@ footer{position:relative;z-index:1;text-align:center;font-size:13px;opacity:.75;
 .conf.h{background:#dcfce7;color:#166534}.conf.m{background:#fef9c3;color:#854d0e}.conf.l{background:#f3f4f6;color:#4b5563}
 .locked{grid-column:1/-1;background:#f0fdf4;border:2px solid #86efac;border-radius:14px;padding:12px;font-size:15px;line-height:1.6}
 .locked small{display:block;color:#555;font-size:13px}
+.gate{display:none}
+.gated .gate{position:fixed;inset:0;z-index:60;display:flex;align-items:center;justify-content:center;padding:20px;background:radial-gradient(120% 90% at 50% 10%,#0a4a35,#052a1e);color:#fff}
+.gated main,.gated footer,.gated .top,.gated .ad{visibility:hidden}
+.gate form{width:min(360px,100%);text-align:center}
+.gate h2{margin:0 0 6px;font-size:26px}.gate p{margin:0 0 18px;opacity:.8;font-size:15px}
+.gate input{width:100%;font:16px "Readex Pro",sans-serif;border:0;border-radius:14px;padding:14px;text-align:center;margin-bottom:10px}
+.gate button{width:100%;font:600 17px "Readex Pro",sans-serif;border:0;border-radius:14px;min-height:52px;background:#fff;color:#0b6b4a;cursor:pointer}
+.gate .err{color:#fecaca;min-height:24px;margin-top:10px;font-size:14px}
 .medl{display:block;margin-top:12px;font-size:14px;color:#444}
 .chk{display:flex;gap:10px;align-items:center;margin-top:14px;font-size:15px}
 .chk input{width:22px;height:22px}
@@ -152,6 +167,28 @@ footer{position:relative;z-index:1;text-align:center;font-size:13px;opacity:.75;
 </head>
 <body>
 <div class="blocked" id="blocked" hidden><p>هذه الخدمة غير متاحة على هذا الجهاز.</p></div>
+<div class="gate" id="gate">
+  <form id="gateForm" autocomplete="off">
+    <h2>آي سكلر | i SCD</h2>
+    <p>منصة خاصة. أدخل كلمة المرور للدخول.</p>
+    <input id="gatePw" type="password" placeholder="كلمة المرور" autocapitalize="off" autocorrect="off" spellcheck="false" aria-label="كلمة المرور">
+    <button type="submit">دخول</button>
+    <div class="err" id="gateErr" role="alert"></div>
+  </form>
+</div>
+<script>
+document.getElementById("gateForm").addEventListener("submit",async e=>{
+  e.preventDefault();
+  const raw=document.getElementById("gatePw").value.trim();
+  const tries=[raw, raw.replace(/\u2026/g,".."), raw.replace(/\u2026/g,"...")];
+  for(const t of tries){
+    const b=await crypto.subtle.digest("SHA-256",new TextEncoder().encode(t));
+    const h=[...new Uint8Array(b)].map(x=>x.toString(16).padStart(2,"0")).join("");
+    if(window.GATE_HASHES.includes(h)){ try{localStorage.setItem("sk_gate",JSON.stringify(h))}catch(_){} document.documentElement.classList.remove("gated"); return; }
+  }
+  document.getElementById("gateErr").textContent="كلمة المرور غير صحيحة";
+});
+</script>
 <canvas id="cells" aria-hidden="true"></canvas>
 <div class="top">
   <span class="pill" id="visits">👁 زوار اليوم: —</span>
