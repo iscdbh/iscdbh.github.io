@@ -700,7 +700,7 @@ async function aiPredict(){
     return {doc:best[0][0], p:Math.round(best[0][1]/tot*100), alt:best[1]?best[1][0]:null};
   }
   const aiCache={}, dayGuess={};
-  return {predict, n:hist.length};
+  return {predict, n:hist.length, actual};
 }
 let aiModel=null, aiAt=0;
 async function renderAI(){
@@ -740,18 +740,32 @@ new IntersectionObserver(es=>{ for(const en of es) if(en.isIntersecting)
   {root:$("slides"), threshold:.6}).observe($("today"));
 
 
-/* حظر تلقائي: إذا أدخل 3 أجهزة أو أكثر أسماء غير معتادة في نفس النوبة، تُحظر كلها (إلا من وافق ما اعتمده الأدمن) */
+/* حظر تلقائي للأسماء المتضاربة:
+   إذا أدخل 3 أجهزة أو أكثر أسماء "غير معتادة" (الباهتة) في نفس النوبة وكانت الأسماء مختلفة،
+   يُحظر صاحب الاسم الذي لم يكرره أحد غيره. إذا اتفقوا على نفس الاسم فهم على الأرجح صادقون ولا يُحظر أحد.
+   والاسم لا يُعد غير معتاد إذا سبق في السجل أن غطّى هذا الطبيب نفس النوبة. */
 const AUTO_BAN_MIN = 3;
 async function autoBan(banned){
-  const g={};
+  const pre={};
   for(const v of allVotes){
     if(!v.rare || !v.dev || v.admin || banned[v.dev]) continue;
-    const a=adminMap[v.shift]; if(a && !a.exp && fixName(a.doctor)===fixName(v.doctor)) continue;   // كان محقاً
-    (g[v.shift] ||= new Set()).add(v.dev);
+    const a=adminMap[v.shift]; if(a && !a.exp && fixName(a.doctor)===fixName(v.doctor)) continue;   // اعتمده الأدمن: كان محقاً
+    (pre[v.shift] ||= []).push(v);
   }
-  for(const id in g){
-    if(g[id].size < AUTO_BAN_MIN) continue;
-    for(const d of g[id]){
+  if(!Object.values(pre).some(l=>new Set(l.map(v=>v.dev)).size>=AUTO_BAN_MIN)) return;
+  try{ if(!aiModel || Date.now()-aiAt>10*60e3){ aiModel=await aiPredict(); aiAt=Date.now(); } }catch(e){ return; }
+  const act=aiModel.actual||{};
+  const doneBefore=(doc,shiftId)=>{                                    // هل غطّى هذا الطبيب نفس النوبة سابقاً؟
+    const [d,k]=shiftId.split("_"), off=isOff(d), c=canonDoc(doc);
+    return Object.entries(act).some(([id,x])=>{ const [dd,kk]=id.split("_"); return id!==shiftId && kk===k && isOff(dd)===off && x===c; });
+  };
+  for(const id in pre){
+    const byDev={};
+    for(const v of pre[id]) if(!doneBefore(v.doctor,id)) byDev[v.dev]=canonDoc(v.doctor);
+    const devs=Object.keys(byDev); if(devs.length<AUTO_BAN_MIN) continue;
+    const cnt={}; for(const d of devs) cnt[byDev[d]]=(cnt[byDev[d]]||0)+1;
+    for(const d of devs){
+      if(cnt[byDev[d]]>=2) continue;                                    // اسم كرره جهاز آخر: لا حظر
       try{ await db.put(`admin/_banned/${d}`,{t:Date.now(),auto:true,shift:id}); (adminMap._banned ||= {})[d]={t:Date.now(),auto:true,shift:id}; }catch(e){}
     }
   }
