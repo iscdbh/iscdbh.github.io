@@ -341,6 +341,33 @@ function blockSite(){
   const f=document.querySelector("footer"); if(f) f.remove();
 }
 const DEV_KIND = (u=>/iPhone/.test(u)?"آيفون":/iPad/.test(u)?"آيباد":/Android/.test(u)?"أندرويد":/Mac/.test(u)?"ماك":/Windows/.test(u)?"ويندوز":"جهاز آخر")(navigator.userAgent);
+// وصف أوضح للجهاز: النظام وإصداره، المتصفح، الموديل (أندرويد) أو الموديل الأرجح من مقاس الشاشة (آيفون)
+let DEV_NAME = DEV_KIND;
+(async()=>{
+  try{
+    const u=navigator.userAgent, w=Math.min(screen.width,screen.height), h=Math.max(screen.width,screen.height);
+    const br=/EdgA?\//.test(u)?"Edge":/CriOS|Chrome\//.test(u)&&!/Edg/.test(u)?"Chrome":/FxiOS|Firefox\//.test(u)?"Firefox":/SamsungBrowser/.test(u)?"Samsung Internet":/Safari\//.test(u)?"Safari":"متصفح آخر";
+    let parts=[];
+    if(/iPhone|iPad/.test(u)){
+      const v=(u.match(/OS (\d+)[_.](\d+)/)||[]);
+      const IP={"320x568":"iPhone SE (الأول) أو 5s","375x667":"iPhone SE أو 6/7/8","414x736":"iPhone 6/7/8 Plus","375x812":"iPhone X/XS/11 Pro/12 mini/13 mini",
+        "414x896":"iPhone XR/XS Max/11/11 Pro Max","390x844":"iPhone 12/13/14","428x926":"iPhone 12/13 Pro Max أو 14 Plus","393x852":"iPhone 14 Pro/15/15 Pro/16",
+        "430x932":"iPhone 14 Pro Max/15 Plus/15 Pro Max/16 Plus","402x874":"iPhone 16 Pro/17/17 Pro","440x956":"iPhone 16 Pro Max/17 Pro Max","420x912":"iPhone Air"};
+      const m=/iPad/.test(u)?"iPad":(IP[`${w}x${h}`]||"آيفون");
+      parts=[`${m}${IP[`${w}x${h}`]?" (غالباً)":""}`, v[1]?`iOS ${v[1]}.${v[2]}`:"iOS"];
+    }else if(/Android/.test(u)){
+      let model=(u.match(/Android [\d.]+; ([^;)]+)/)||[])[1]||"", ver=(u.match(/Android ([\d.]+)/)||[])[1]||"";
+      if(navigator.userAgentData && navigator.userAgentData.getHighEntropyValues){
+        const hv=await navigator.userAgentData.getHighEntropyValues(["model","platformVersion"]); if(hv.model) model=hv.model; if(hv.platformVersion) ver=hv.platformVersion;
+      }
+      if(!model||model==="K") model="أندرويد";
+      parts=[model, ver?`Android ${ver}`:"Android"];
+    }else{
+      parts=[DEV_KIND];
+    }
+    DEV_NAME=[...parts, br, `شاشة ${w}×${h}`].join(" · ").slice(0,120);
+  }catch(e){}
+})();
 const FB = CONFIG.firebase.replace(/\/$/,"");
 const db = {
   async get(path,def){ if(!FB) return LS.get("sk:"+path,def);
@@ -629,7 +656,7 @@ $("send").onclick=async()=>{
       adminMap[s.id]={doctor:chosenDoctor(),t:Date.now()}; await db.put("admin",adminMap);
       await db.push(`votes/${day}`,{shift:s.id,doctor:chosenDoctor(),load:pick.load,t:Date.now(),admin:true});
     }else{
-      await db.push(`votes/${s.day}`,{shift:s.id,doctor:chosenDoctor(),load:pick.load,t:Date.now(),...fix,dev:DEV,dk:DEV_KIND,...(isRare()?{rare:true}:{})});
+      await db.push(`votes/${s.day}`,{shift:s.id,doctor:chosenDoctor(),load:pick.load,t:Date.now(),...fix,dev:DEV,dk:DEV_KIND,dn:DEV_NAME,...(isRare()?{rare:true}:{})});
       voted[s.id]=1; LS.set("sk_voted2",voted);
     }
     r.className="status ok"; r.textContent=isAdmin?"تم الحفظ والاعتماد.":"شكراً! تم تحديث المناوبة.";
@@ -766,7 +793,8 @@ async function autoBan(banned){
     const cnt={}; for(const d of devs) cnt[byDev[d]]=(cnt[byDev[d]]||0)+1;
     for(const d of devs){
       if(cnt[byDev[d]]>=2) continue;                                    // اسم كرره جهاز آخر: لا حظر
-      try{ await db.put(`admin/_banned/${d}`,{t:Date.now(),auto:true,shift:id}); (adminMap._banned ||= {})[d]={t:Date.now(),auto:true,shift:id}; }catch(e){}
+      const lv=pre[id].find(v=>v.dev===d)||{}, rec={t:Date.now(),auto:true,shift:id,dn:lv.dn||lv.dk||""};
+      try{ await db.put(`admin/_banned/${d}`,rec); (adminMap._banned ||= {})[d]=rec; }catch(e){}
     }
   }
 }
@@ -817,13 +845,13 @@ function renderLog(){
   const rows=[...allVotes].filter(v=>!v.admin).sort((a,b)=>b.t-a.t).slice(0,60);
   $("logList").innerHTML = rows.length ? rows.map(v=>{
     const b=v.dev&&banned[v.dev], lv=LOADS[+v.load];
-    const who = v.dev ? `جهاز ${esc(v.dev.slice(-4))} · ${esc(v.dk||"")} · ${cnt[v.dev]} إدخال` : "جهاز غير معروف (إدخال قديم)";
+    const who = v.dev ? `جهاز ${esc(v.dev.slice(-4))} · ${esc(v.dn||v.dk||"")} · ${cnt[v.dev]} إدخال` : "جهاز غير معروف (إدخال قديم)";
     const btn = !v.dev ? "" : v.dev===DEV ? `<span>جهازك</span>` : b ? `<span>محظور</span>` : `<button data-ban="${esc(v.dev)}">${banArm===v.dev?"تأكيد الحظر":"حظر"}</button>`;
     return `<div class="lr ${b?"ban":""}"><div><b>${esc(fixName(v.doctor||"—"))}</b> · ${esc(lv?lv.t:"")}
       <small>${esc(shiftLabel(v.shift))} · الساعة ${hhmm(v.t)} · ${who}</small></div>${btn}</div>`;
   }).join("") : `<p class="logn">لا توجد إدخالات في آخر يومين.</p>`;
   const bl=Object.keys(banned);
-  $("banList").innerHTML = bl.length ? bl.map(d=>`<div class="lr"><div>جهاز ${esc(d.slice(-4))}<small>حُظر ${esc(ymd(bh(banned[d].t||0)))}${banned[d].auto?" · تلقائياً":""}</small></div><button class="un" data-unban="${esc(d)}">إلغاء الحظر</button></div>`).join("")
+  $("banList").innerHTML = bl.length ? bl.map(d=>`<div class="lr"><div>جهاز ${esc(d.slice(-4))}${banned[d].dn?` · ${esc(banned[d].dn)}`:""}<small>حُظر ${esc(ymd(bh(banned[d].t||0)))}${banned[d].auto?" · تلقائياً":""}</small></div><button class="un" data-unban="${esc(d)}">إلغاء الحظر</button></div>`).join("")
     : `<p class="logn">لا توجد أجهزة محظورة.</p>`;
 }
 $("logBox").onclick=async e=>{
@@ -832,7 +860,7 @@ $("logBox").onclick=async e=>{
   if(ban && banArm!==ban){ banArm=ban; renderLog(); return; }   // ضغطة ثانية للتأكيد
   banArm=null;
   const list={...(adminMap._banned||{})};
-  if(ban) list[ban]={t:Date.now()}; else delete list[un];
+  if(ban){ const lv=allVotes.filter(v=>v.dev===ban).sort((a,b)=>b.t-a.t)[0]||{}; list[ban]={t:Date.now(), dn:lv.dn||lv.dk||""}; } else delete list[un];
   try{ adminMap._banned=list; await db.put("admin",adminMap); await refresh(); renderLog();
     $("res").className="status ok"; $("res").textContent = ban ? "تم حظر الجهاز وإلغاء إدخالاته" : "أُلغي الحظر"; }
   catch(err){ $("res").className="status err"; $("res").textContent="تعذّر الحفظ"; }
