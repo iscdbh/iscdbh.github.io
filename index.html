@@ -456,7 +456,7 @@ function majority(votes, key){
 const ago = t => { const m=Math.round((Date.now()-t)/60000); return m<1?"الآن":m<60?`منذ ${m} دقيقة`:`منذ ${Math.round(m/60)} ساعة`; };
 const esc = s => String(s).replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 
-let cur, adminMap={}, votesBy={}, allVotes=[], shown="", todayRows=[], aiOn=false;
+let cur, adminMap={}, votesBy={}, allVotes=[], shown="", todayRows=[], aiOn=false, dataSig="";
 const fixName = n => n==="سيد شرف المزعل" ? "دكتور سيد شرف المزعل" : n==="دكتور (ميدكل)" ? "دكتور ميدكل 🧑🏻‍⚕️" : n;   // إدخالات قديمة قبل إضافة اللقب
 function resolve(day,k){
   const id=`${day}_${k}`;
@@ -487,6 +487,8 @@ async function refresh(){
       if(v.dev && banned[v.dev]) continue;                      // أجهزة محظورة: تُتجاهل إدخالاتها
       (votesBy[v.shift] ||= []).push(v);
     }
+    const sig = allVotes.length+"|"+JSON.stringify(Object.keys(adminMap).sort().map(k=>[k,(adminMap[k]||{}).doctor,(adminMap[k]||{}).exp]));
+    if(sig!==dataSig){ dataSig=sig; aiModel=null; if(aiOn) renderAI(); }   // بيانات جديدة: يُعاد التوقع فوراً
     autoBan(banned);
     if(isAdmin && !$("logBox").hidden) renderLog();
   }catch(e){ $("tag").textContent="تعذّر الاتصال بالخادم"; return; }
@@ -739,6 +741,12 @@ async function aiPredict(){
       let w = h.wd===wd ? 3 : (wk(h.wd)===wk(wd) ? 1 : 0.15);          // نفس اليوم من الأسبوع أقوى
       w *= Math.pow(0.93, h.age);                                    // الأحدث أهم
       sc[h.doc]=(sc[h.doc]||0)+w;
+    }
+    // أول ليل: لا يتكرر نفس الطبيب يومين متتاليين (عدا الميدكل لأنهم أشخاص مختلفون)
+    if(k==="n1"){
+      const pd=ymd(new Date(Date.parse(day+"T00:00:00Z")-864e5)), kn=resolve(pd,"n1");
+      const prev = actual[`${pd}_n1`] || ((kn.src==="adm"||kn.src==="vote") ? canonDoc(kn.name) : null);
+      if(prev && !/ميدكل/.test(prev)) delete sc[prev];
     }
     // نهار الإجازات (7 ص – 7 م): لا يتكرر نفس الطبيب يومين متتاليين، والتناوب: من يأخذ السبت يأخذ الجمعة التالية
     if(k==="day" && isOff(day)){
