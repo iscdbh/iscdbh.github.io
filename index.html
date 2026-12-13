@@ -445,7 +445,7 @@ const DEFAULT_EXP = {work_day:EXPECTED_DAY, work_n1:"", work_n2:EXPECTED_N2, off
 function expMap(){ return {...DEFAULT_EXP, ...((adminMap&&adminMap._expected)||{})}; }
 function expected(day, k){
   const wd=new Date(day+"T00:00:00Z").getUTCDay();
-  if(k==="n1") return "دكتور ميدكل 🧑🏻‍⚕️";                                          // أول ليل: ميدكل غالباً (كل الأيام)
+  if(k==="n1") return (wd===5||wd===6) ? "دكتور ميدكل 🧑🏻‍⚕️" : null;           // أول ليل: ميدكل الجمعة والسبت فقط، وغير معروف بقية الأيام
   return expMap()[`${isOff(day)?"off":"work"}_${k}`] || null;
 }
 
