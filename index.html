@@ -290,7 +290,7 @@ document.getElementById("gateForm").addEventListener("submit",async e=>{
       <div class="grid" id="docs"></div>
       <div id="medBox" hidden>
         <label for="medName" class="medl">تعرف اسم الدكتور؟ اكتبه هنا (اختياري)</label>
-        <input class="fld" id="medName" maxlength="40" placeholder="مثال: دكتور حسين العجيمي" autocomplete="off">
+        <input class="fld" id="medName" maxlength="40" placeholder="مثال: دكتور ح**ن الع***ي" autocomplete="off">
       </div>
       <h3>عدد المرضى</h3>
       <div class="grid" id="loads"></div>
@@ -344,9 +344,9 @@ const CONFIG = {
   // إجازات رسمية ثابتة (MM-DD) – أضف الإجازات الدينية من لوحة الأدمن
   holidays: []   // لا إجازات ثابتة: الجمعة والسبت تلقائياً، وغيرها يحددها الأدمن فقط
 };
-const DOCTORS = ["دكتور سيد شرف المزعل","دكتور جعفر آل طوق","دكتور ممدوح","دكتور سيد رائد الموسوي","دكتور أحمد","دكتورة ضحى","دكتور معاذ","دكتور كمال","دكتور حسين فتحي","دكتور ميدكل 🧑🏻‍⚕️","دكتورة ميدكل 👩🏻‍⚕️"];
-const EXPECTED_DAY = "دكتور سيد شرف المزعل";   // النهار: الأحد – الخميس (عدا الإجازات)
-const EXPECTED_N2  = "دكتور ممدوح";      // آخر ليل: كل أيام الأسبوع
+const DOCTORS = ["دكتور سيد ش*ف الم**ل","دكتور ج**ر آل ط*ق","دكتور م***ح","دكتور سيد ر**د الم***ي","دكتور أ**د","دكتورة ض*ى","دكتور م**ذ","دكتور ك**ل","دكتور ح**ن ف**ي","دكتور ميدكل 🧑🏻‍⚕️","دكتورة ميدكل 👩🏻‍⚕️"];
+const EXPECTED_DAY = "دكتور سيد ش*ف الم**ل";   // النهار: الأحد – الخميس (عدا الإجازات)
+const EXPECTED_N2  = "دكتور م***ح";      // آخر ليل: كل أيام الأسبوع
 const SHIFTS = {
   work:[ {k:"day",n:"نهار",t:"7 ص – 2 م",s:420,e:840}, {k:"n1",n:"أول ليل",t:"2 م – 10:30 م",s:840,e:1350}, {k:"n2",n:"آخر ليل",t:"10:30 م – 7 ص",s:1350,e:1860} ],
   off:[  {k:"day",n:"نهار",t:"7 ص – 7 م",s:420,e:1140}, {k:"n1",n:"أول ليل",t:"7 م – 10:30 م",s:1140,e:1350}, {k:"n2",n:"آخر ليل",t:"10:30 م – 7 ص",s:1350,e:1860} ]
@@ -461,7 +461,16 @@ const ago = t => { const m=Math.round((Date.now()-t)/60000); return m<1?"الآ�
 const esc = s => String(s).replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 
 let cur, adminMap={}, votesBy={}, allVotes=[], shown="", todayRows=[], aiOn=false, dataSig="";
-const fixName = n => n==="سيد شرف المزعل" ? "دكتور سيد شرف المزعل" : n==="دكتور (ميدكل)" ? "دكتور ميدكل 🧑🏻‍⚕️" : n;   // إدخالات قديمة قبل إضافة اللقب
+// إخفاء أحرف من أسماء الأطباء (لأسباب قانونية): الحرف الأول والأخير ظاهران والباقي نجوم
+function maskName(n){
+  const SKIP=new Set(["دكتور","دكتورة","سيد","آل","ميدكل"]);
+  const m=x=>{ const a=[...x]; return a.length<=2?x : a[0]+"*".repeat(a.length-2)+a[a.length-1]; };
+  return String(n||"").split(" ").map(w=> SKIP.has(w)||/[()*]/.test(w)||!/[\u0621-\u064A]/.test(w) ? w : (w.startsWith("ال")&&[...w].length>=5 ? "ال"+m(w.slice(2)) : m(w))).join(" ");
+}
+const fixName = n => {                                               // توحيد الأسماء القديمة + الإخفاء
+  if(n==="دكتور (ميدكل)") return "دكتور ميدكل 🧑🏻‍⚕️";
+  let x=maskName(n); if(x && !/^دكتور/.test(x)) x="دكتور "+x; return x;
+};
 function resolve(day,k){
   const id=`${day}_${k}`;
   const a=adminMap[id];
@@ -487,6 +496,7 @@ async function refresh(){
     if(banned[DEV] && !isAdmin){ blockSite(); return; }          // جهاز محظور: يُمنع من الموقع كاملاً
     for(const v of [...Object.values(all||{}),...Object.values(prev||{}),...Object.values(next||{})]){
       if(!v || !v.shift) continue;
+      if(v.doctor) v.doctor=fixName(v.doctor);                   // الأسماء تُعرض وتُقارن مُخفاة دائماً
       allVotes.push(v);
       if(v.dev && banned[v.dev]) continue;                      // أجهزة محظورة: تُتجاهل إدخالاتها
       (votesBy[v.shift] ||= []).push(v);
@@ -588,8 +598,8 @@ addEventListener("resize",resize); resize(); requestAnimationFrame(draw);
 /* ===================== نموذج الإدخال (للمتواجدين وللأدمن) ===================== */
 let pick={shift:null,doctor:null,load:null}, fix=null, isAdmin=false, avail=[];
 // الأطباء المعتادون لكل نوبة؛ البقية تظهر باهتة ويمكن اختيارها مع تحذير
-const D = {sharaf:"دكتور سيد شرف المزعل", jaafar:"دكتور جعفر آل طوق", mamdouh:"دكتور ممدوح", raed:"دكتور سيد رائد الموسوي",
-  ahmed:"دكتور أحمد", duha:"دكتورة ضحى", muath:"دكتور معاذ", kamal:"دكتور كمال", fathi:"دكتور حسين فتحي", med:"دكتور ميدكل 🧑🏻‍⚕️", medF:"دكتورة ميدكل 👩🏻‍⚕️"};
+const D = {sharaf:"دكتور سيد ش*ف الم**ل", jaafar:"دكتور ج**ر آل ط*ق", mamdouh:"دكتور م***ح", raed:"دكتور سيد ر**د الم***ي",
+  ahmed:"دكتور أ**د", duha:"دكتورة ض*ى", muath:"دكتور م**ذ", kamal:"دكتور ك**ل", fathi:"دكتور ح**ن ف**ي", med:"دكتور ميدكل 🧑🏻‍⚕️", medF:"دكتورة ميدكل 👩🏻‍⚕️"};
 // قائمة الأطباء المعتادين لنوبة معينة؛ dayDoc = طبيب نهار نفس اليوم (قد يواصل أول ليل)
 function usualList(day,k,dayDoc){
   const wd=new Date(day+"T00:00:00Z").getUTCDay(), weekend=(wd===5||wd===6);
@@ -615,7 +625,7 @@ function renderDocs(){
   $("docs").innerHTML=order.map(({d,i,rare})=>`<button class="opt${rare?" rare":""}" data-d="${i}" aria-pressed="${pick.doctor===d}">${esc(d)}${rare?"<small>غير معتاد لهذه النوبة</small>":""}</button>`).join("");
 }
 $("loads").innerHTML = LOADS.map(l=>`<button class="opt" data-l="${l.k}" aria-pressed="false">${l.t}<small>${l.s}</small></button>`).join("");
-const MEDS = {"دكتور ميدكل 🧑🏻‍⚕️":{t:"دكتور",ph:"مثال: دكتور حسين العجيمي"}, "دكتورة ميدكل 👩🏻‍⚕️":{t:"دكتورة",ph:"مثال: دكتورة فاطمة"}};
+const MEDS = {"دكتور ميدكل 🧑🏻‍⚕️":{t:"دكتور",ph:"مثال: دكتور ح**ن الع***ي"}, "دكتورة ميدكل 👩🏻‍⚕️":{t:"دكتورة",ph:"مثال: دكتورة فاطمة"}};
 $("docs").onclick=e=>{const b=e.target.closest("[data-d]");if(!b)return;pick.doctor=DOCTORS[+b.dataset.d];mark("docs",b);
   const md=MEDS[pick.doctor]; $("medBox").hidden=!md; if(md){ $("medName").placeholder=md.ph; $("medName").focus(); }};
 // اسم الطبيب النهائي: إن اختار ميدكل وكتب اسماً → "دكتور الاسم (ميدكل)"
@@ -623,7 +633,7 @@ function chosenDoctor(){
   const lk=lockedDoc(pick.shift); if(lk) return lk;
   const md=MEDS[pick.doctor]; if(!md) return pick.doctor;
   const n=$("medName").value.replace(/\s+/g," ").trim().replace(/^(الدكتورة|الدكتور|دكتورة|دكتور|د\.?)\s*/,"").slice(0,40);
-  return n ? `${md.t} ${n} (ميدكل)` : pick.doctor;
+  return n ? maskName(`${md.t} ${n} (ميدكل)`) : pick.doctor;
 }
 $("loads").onclick=e=>{const b=e.target.closest("[data-l]");if(!b)return;pick.load=+b.dataset.l;mark("loads",b)};
 $("shifts").onclick=e=>{const b=e.target.closest("[data-s]");if(!b)return;pick.shift=avail[+b.dataset.s];mark("shifts",b);renderDocs()};
@@ -725,7 +735,7 @@ async function aiPredict(){
   const [votes, adm] = await Promise.all([db.get("votes",{}), db.get("admin",{})]);
   const banned=(adm&&adm._banned)||{}, byShift={};
   for(const day in (votes||{})) for(const v of Object.values(votes[day]||{})){
-    if(!v||!v.shift||!v.doctor||(v.dev&&banned[v.dev])) continue; (byShift[v.shift] ||= []).push(v);
+    if(!v||!v.shift||!v.doctor||(v.dev&&banned[v.dev])) continue; v.doctor=fixName(v.doctor); (byShift[v.shift] ||= []).push(v);
   }
   const actual={};                                                   // النوبة → الطبيب الفعلي
   const ids=new Set([...Object.keys(byShift), ...Object.keys(adm||{}).filter(k=>!k.startsWith("_"))]);
@@ -764,7 +774,7 @@ async function aiPredict(){
       }
       if(yest) delete sc[yest];
     }
-    // تطبيق قواعد النوبات: لا يُتوقع طبيب غير معتاد (مثل سيد شرف أول ليل الإجازات إن لم يكن طبيب النهار)
+    // تطبيق قواعد النوبات: لا يُتوقع طبيب غير معتاد (مثل سيد ش*ف أول ليل الإجازات إن لم يكن طبيب النهار)
     let dd=null;
     if(k==="n1"){ const kn=resolve(day,"day"); dd = (kn.src==="adm"||kn.src==="vote") ? canonDoc(kn.name) : (predict(day,"day")||{}).doc || null;
       if(dd && sc[dd]) sc[dd]*=1.15; }
