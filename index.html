@@ -10,6 +10,21 @@ window.GATE_HASHES=["93550c769715834bef20a5b99a203d580e8d29c8b1fa48c3cb9bd907354
 try{ if(!window.GATE_HASHES.includes(JSON.parse(localStorage.getItem("sk_gate")||'""'))) document.documentElement.classList.add("gated"); }
 catch(e){ document.documentElement.classList.add("gated"); }
 </script>
+<script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-app-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-app-check-compat.js"></script>
+<script>
+// App Check: حارس يمنع الوصول إلى قاعدة البيانات من خارج هذا الموقع
+try{
+  firebase.initializeApp({
+    apiKey:"AIzaSyBtvOFplhZdbBmI3GWgsSECfULyEdJPhaQ",
+    authDomain:"scdbh-5ada5.firebaseapp.com",
+    databaseURL:"https://scdbh-5ada5-default-rtdb.europe-west1.firebasedatabase.app",
+    projectId:"scdbh-5ada5",
+    appId:"1:359349776894:web:82dabd353614cef68210af"
+  });
+  firebase.appCheck().activate(new firebase.appCheck.ReCaptchaEnterpriseProvider("6Lf590cuAAAAAIX7hs1b6MsdrJeucuKiTatqAsJF"), true);
+}catch(e){}
+</script>
 <title>آي سكلر | i SCD</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Readex+Pro:wght@300;400;600;800&display=swap" rel="stylesheet">
@@ -496,17 +511,22 @@ let DEV_NAME = DEV_KIND;
   }catch(e){}
 })();
 const FB = CONFIG.firebase.replace(/\/$/,"");
+// تذكرة App Check تُرفق مع كل طلب؛ القاعدة ترفض ما لا يحملها بعد التفعيل
+async function acHead(){
+  try{ if(window.firebase && firebase.appCheck){ const r=await firebase.appCheck().getToken(); if(r&&r.token) return {"X-Firebase-AppCheck":r.token}; } }catch(e){}
+  return {};
+}
 const db = {
   async get(path,def){ if(!FB) return LS.get("sk:"+path,def);
-    const r=await fetch(`${FB}/${path}.json`); const d=await r.json(); return d==null?def:d; },
+    const r=await fetch(`${FB}/${path}.json`,{headers:await acHead()}); const d=await r.json(); return d==null?def:d; },
   async put(path,val){ if(!FB){ LS.set("sk:"+path,val); return; }
-    const r=await fetch(`${FB}/${path}.json`,{method:"PUT",body:JSON.stringify(val)}); if(!r.ok) throw 0; },
+    const r=await fetch(`${FB}/${path}.json`,{method:"PUT",body:JSON.stringify(val),headers:await acHead()}); if(!r.ok) throw 0; },
   async push(path,val){ if(!FB){ const o=LS.get("sk:"+path,{}); o[Date.now()+"_"+Math.random().toString(36).slice(2,6)]=val; LS.set("sk:"+path,o); return; }
-    const r=await fetch(`${FB}/${path}.json`,{method:"POST",body:JSON.stringify(val)}); if(!r.ok) throw 0; },
+    const r=await fetch(`${FB}/${path}.json`,{method:"POST",body:JSON.stringify(val),headers:await acHead()}); if(!r.ok) throw 0; },
   async del(path){ if(!FB){ try{localStorage.removeItem("sk:"+path)}catch(e){} return; }
-    await fetch(`${FB}/${path}.json`,{method:"DELETE"}); },
+    await fetch(`${FB}/${path}.json`,{method:"DELETE",headers:await acHead()}); },
   async count(path){ if(!FB) return Object.keys(LS.get("sk:"+path,{})).length;
-    const r=await fetch(`${FB}/${path}.json?shallow=true`); const d=await r.json(); return d?Object.keys(d).length:0; }
+    const r=await fetch(`${FB}/${path}.json?shallow=true`,{headers:await acHead()}); const d=await r.json(); return d?Object.keys(d).length:0; }
 };
 if(!FB) $("demo").hidden = false;
 
