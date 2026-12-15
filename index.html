@@ -710,9 +710,9 @@ function usualList(day,k,dayDoc){
   const wd=new Date(day+"T00:00:00Z").getUTCDay(), weekend=(wd===5||wd===6);
   if(k==="day") return weekend ? null : [D.sharaf,D.jaafar,D.duha,D.raed];         // نهار الأحد – الخميس
   if(k==="n2")  return [D.mamdouh,D.fathi,D.kamal];                                  // آخر ليل كل الأيام
-  const list=[D.med,D.medF,D.muath,D.ahmed,D.duha,D.jaafar];                         // أول ليل كل الأيام
-  if(!isOff(day)) list.push(D.raed);                                                 // سيد رائد: أول ليل أيام العمل، وفي الإجازات فقط إذا كان طبيب النهار
-  if(dayDoc){ const m=DOCTORS.find(x=>x===dayDoc) || (/ميدكل/.test(dayDoc)?(/^دكتورة/.test(dayDoc)?D.medF:D.med):null); if(m&&!list.includes(m)) list.push(m); }
+  // أول ليل: الإجازات = ميدكل غالباً؛ أيام العمل = بلا ميدكل وبلا طبيب النهار
+  const list = isOff(day) ? [D.med,D.medF,D.muath,D.ahmed,D.duha,D.jaafar] : [D.muath,D.ahmed,D.duha,D.jaafar,D.raed];
+  if(isOff(day) && dayDoc){ const m=DOCTORS.find(x=>x===dayDoc) || (/ميدكل/.test(dayDoc)?(/^دكتورة/.test(dayDoc)?D.medF:D.med):null); if(m&&!list.includes(m)) list.push(m); }  // طبيب النهار قد يواصل في الإجازات فقط
   return list;
 }
 function usualFor(sh){ return sh ? usualList(sh.day, sh.sh.k, resolve(sh.day,"day").name) : null; }
@@ -881,8 +881,8 @@ async function aiPredict(){
     }
     // تطبيق قواعد النوبات: لا يُتوقع طبيب غير معتاد (مثل سيد ش*ف أول ليل الإجازات إن لم يكن طبيب النهار)
     let dd=null;
-    if(k==="n1"){ const kn=resolve(day,"day"); dd = (kn.src==="adm"||kn.src==="vote") ? canonDoc(kn.name) : (predict(day,"day")||{}).doc || null;
-      if(dd && sc[dd]) sc[dd]*=1.15; }
+    if(k==="n1" && isOff(day)){ const kn=resolve(day,"day"); dd = (kn.src==="adm"||kn.src==="vote") ? canonDoc(kn.name) : (predict(day,"day")||{}).doc || null;
+      if(dd && sc[dd]) sc[dd]*=1.15; }   // طبيب النهار يواصل أول ليل في الإجازات فقط
     const allow=usualList(day,k,dd);
     if(allow){ const f={}; for(const d in sc) if(allow.includes(d)) f[d]=sc[d]; if(Object.keys(f).length) { for(const d in sc) delete sc[d]; Object.assign(sc,f); } }
     const tot=Object.values(sc).reduce((a,b)=>a+b,0); if(!tot) return null;
