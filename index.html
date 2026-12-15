@@ -630,7 +630,7 @@ async function refresh(){
     const rl = SHIFTS[isOff(realDay)?"off":"work"];
     rows = [{day:cur.day,s:cur.sh,now:true,t:"حتى 7 ص"}, ...rl.filter(s=>s.k!=="n2").map(s=>({day:realDay,s,now:false,t:s.t}))];
   }
-  todayRows = rows; $("aiTabs").hidden = !isOff(realDay); if(aiOn) renderAI();
+  todayRows = rows; $("aiTabs").hidden = false; if(aiOn) renderAI();
   $("today").innerHTML = rows.map(({day,s,now,t})=>{
     const x = resolve(day,s.k);
     const lab = ({adm:"معتمد",vote:"مؤكَّد",exp:"متوقَّع",none:"—"})[x.src];
