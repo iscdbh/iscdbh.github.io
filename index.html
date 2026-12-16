@@ -925,10 +925,10 @@ $("aiTabs").onclick=async e=>{
   [...$("aiTabs").children].forEach(x=>x.setAttribute("aria-pressed",x===b));
   if(aiOn) goSlide(b.dataset.go);
 };
-new IntersectionObserver(es=>{ for(const en of es) if(en.isIntersecting)
+new IntersectionObserver(es=>{ for(const en of es) if(aiOn && en.isIntersecting)
   [...$("aiTabs").children].forEach(b=>b.setAttribute("aria-pressed", b.dataset.go===en.target.id)); },
   {root:$("slides"), threshold:.6}).observe($("aiSlide"));
-new IntersectionObserver(es=>{ for(const en of es) if(en.isIntersecting)
+new IntersectionObserver(es=>{ for(const en of es) if(aiOn && en.isIntersecting)
   [...$("aiTabs").children].forEach(b=>b.setAttribute("aria-pressed", b.dataset.go===en.target.id)); },
   {root:$("slides"), threshold:.6}).observe($("today"));
 
