@@ -289,11 +289,13 @@ document.getElementById("gateForm").addEventListener("submit",async e=>{
   for(const t of tries){
     const b=await crypto.subtle.digest("SHA-256",new TextEncoder().encode(t));
     const h=[...new Uint8Array(b)].map(x=>x.toString(16).padStart(2,"0")).join("");
-    if(window.GATE_HASHES.includes(h)){ try{localStorage.setItem("sk_gate",JSON.stringify(h))}catch(_){} document.documentElement.classList.remove("gated"); return; }
+    if(window.GATE_HASHES.includes(h)){ try{localStorage.setItem("sk_gate",JSON.stringify(h))}catch(_){} document.documentElement.classList.remove("gated"); window.startApp(); return; }
   }
   document.getElementById("gateErr").textContent="كلمة المرور غير صحيحة";
 });
 </script>
+<!-- محتوى المنصة خامل هنا: لا يُعرض ولا تُطلب أي بيانات إلا بعد كلمة المرور (يمنع ظهوره في وضع القراءة) -->
+<template id="app">
 <canvas id="cells" aria-hidden="true"></canvas>
 <div class="top">
   <span class="pill" id="visits">👁 زوار اليوم: —</span>
@@ -1066,6 +1068,15 @@ $("tipNext").onclick=showTip; showTip();
 
 refresh(); visits(); setInterval(()=>{refresh(); if($("veil") && $("veil").classList.contains("open")) buildShifts(false);},30000); setInterval(visits,60000);
 }
+</script>
+</template>
+<script>
+window.startApp=function(){
+  const t=document.getElementById("app"); if(!t) return;
+  t.remove(); document.getElementById("gate").remove();
+  document.body.appendChild(document.importNode(t.content,true));
+};
+if(!document.documentElement.classList.contains("gated")) window.startApp();
 </script>
 </body>
 </html>
