@@ -450,6 +450,10 @@ const CONFIG = {
 const DOCTORS = ["دكتور سيد ش*ف الم**ل","دكتور ج**ر آل ط*ق","دكتور م***ح","دكتور سيد ر**د الم***ي","دكتور أ**د","دكتورة ض*ى","دكتور م**ذ","دكتور ك**ل","دكتور ح**ن ف**ي","دكتور ميدكل 🧑🏻‍⚕️","دكتورة ميدكل 👩🏻‍⚕️"];
 const EXPECTED_DAY = "دكتور سيد ش*ف الم**ل";   // النهار: الأحد – الخميس (عدا الإجازات)
 const EXPECTED_N2  = "دكتور م***ح";      // آخر ليل: كل أيام الأسبوع
+// متوقع مؤقت لفترة محددة (من – إلى، شاملة ليلة اليوم الأخير)، ثم يعود الجدول المعتاد تلقائياً
+const EXPECTED_RANGE = [
+  {k:"n2", from:"2026-12-16", to:"2026-12-21", doctor:"دكتور ح**ن ف**ي"}
+];
 const SHIFTS = {
   work:[ {k:"day",n:"نهار",t:"7 ص – 2 م",s:420,e:840}, {k:"n1",n:"أول ليل",t:"2 م – 10:30 م",s:840,e:1350}, {k:"n2",n:"آخر ليل",t:"10:30 م – 7 ص",s:1350,e:1860} ],
   off:[  {k:"day",n:"نهار",t:"7 ص – 7 م",s:420,e:1140}, {k:"n1",n:"أول ليل",t:"7 م – 10:30 م",s:1140,e:1350}, {k:"n2",n:"آخر ليل",t:"10:30 م – 7 ص",s:1350,e:1860} ]
@@ -552,6 +556,7 @@ function current(ms=Date.now()){
 const DEFAULT_EXP = {work_day:EXPECTED_DAY, work_n1:"", work_n2:EXPECTED_N2, off_day:"", off_n1:"", off_n2:EXPECTED_N2};
 function expMap(){ return {...DEFAULT_EXP, ...((adminMap&&adminMap._expected)||{})}; }
 function expected(day, k){
+  const x=EXPECTED_RANGE.find(e=>e.k===k && day>=e.from && day<=e.to); if(x) return x.doctor;
   if(k==="n1") return isOff(day) ? "دكتور ميدكل 🧑🏻‍⚕️" : null;                   // أول ليل: ميدكل متوقع في الإجازات كلها (الجمعة والسبت والعيد الوطني وغيرها)، وغير معروف أيام العمل
   return expMap()[`${isOff(day)?"off":"work"}_${k}`] || null;
 }
