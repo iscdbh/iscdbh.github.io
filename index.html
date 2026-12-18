@@ -179,6 +179,9 @@ footer{position:relative;z-index:1;text-align:center;font-size:13px;opacity:.75;
 .medl{display:block;margin-top:12px;font-size:14px;color:#444}
 .chk{display:flex;gap:10px;align-items:center;margin-top:14px;font-size:15px}
 .chk input{width:22px;height:22px}
+.dhikr{text-align:center;margin:14px auto 0;max-width:520px;font-size:13px;line-height:1.7;opacity:.85}
+.dhikr p{margin:0;transition:opacity .6s}.dhikr p.out{opacity:0}
+.dhikr small{display:block;font-size:11px;opacity:.7;margin-top:2px}
 @media(prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
 </style>
 </head>
@@ -368,6 +371,8 @@ document.getElementById("gateForm").addEventListener("submit",async e=>{
     <h4 id="tipT"></h4><p id="tipB"></p>
     <small>للتوعية فقط، ولا تغني عن استشارة طبيبك.</small>
   </section>
+
+  <section class="dhikr" aria-live="off"><p id="dhikrT"></p><small>في ثواب موتى السكلر</small></section>
 
   <button class="cta" id="open">أنا داخل المبنى – حدّث الدكتور المناوب</button>
   <p class="note">التحديث متاح فقط لمن يتواجد فعلياً داخل مجمع السلمانية الطبي، ويُتحقق من ذلك عبر موقع جهازك.</p>
@@ -1059,6 +1064,14 @@ function showTip(){
   const el=$("tip"); el.classList.remove("fade"); void el.offsetWidth; el.classList.add("fade");
 }
 $("tipNext").onclick=showTip; showTip();
+
+/* ===================== أذكار بالتناوب ===================== */
+{
+  const DHIKR=["سبحان الله والحمد لله ولا إله إلا الله والله أكبر",
+    "اللهم صلّ على محمد وآل محمد كما صلّيت على إبراهيم وعلى آل إبراهيم إنك حميد مجيد، وبارك على محمد وآل محمد كما باركت على إبراهيم وعلى آل إبراهيم إنك حميد مجيد"];
+  let di=0; const el=$("dhikrT"); el.textContent=DHIKR[0];
+  setInterval(()=>{ el.classList.add("out"); setTimeout(()=>{ di=(di+1)%DHIKR.length; el.textContent=DHIKR[di]; el.classList.remove("out"); },600); },8000);
+}
 
 /* ===================== إعلان مؤقت ===================== */
 {
