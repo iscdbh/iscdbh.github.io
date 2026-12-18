@@ -1065,12 +1065,13 @@ function showTip(){
 }
 $("tipNext").onclick=showTip; showTip();
 
-/* ===================== أذكار بالتناوب ===================== */
+/* ===================== أذكار بالتناوب (ذكر لكل زيارة) ===================== */
 {
   const DHIKR=["سبحان الله والحمد لله ولا إله إلا الله والله أكبر",
     "اللهم صلّ على محمد وآل محمد كما صلّيت على إبراهيم وعلى آل إبراهيم إنك حميد مجيد، وبارك على محمد وآل محمد كما باركت على إبراهيم وعلى آل إبراهيم إنك حميد مجيد"];
-  let di=0; const el=$("dhikrT"); el.textContent=DHIKR[0];
-  setInterval(()=>{ el.classList.add("out"); setTimeout(()=>{ di=(di+1)%DHIKR.length; el.textContent=DHIKR[di]; el.classList.remove("out"); },600); },8000);
+  // ذكر واحد في كل زيارة، ويتبدل مع كل فتح أو تحديث للصفحة
+  const di=(LS.get("sk_dhikr",-1)+1)%DHIKR.length; LS.set("sk_dhikr",di);
+  $("dhikrT").textContent=DHIKR[di];
 }
 
 /* ===================== إعلان مؤقت ===================== */
