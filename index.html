@@ -591,7 +591,7 @@ const fixName = n => {                                               // توحي
 function resolve(day,k){
   const id=`${day}_${k}`;
   const a=adminMap[id];
-  if(a && !a.exp) return {name:fixName(a.doctor), src:"adm"};          // معتمد
+  if(a && !a.exp) return {name:fixName(a.doctor), src:"adm", at:a.t};          // معتمد
   const mj = majority(votesBy[id]||[], "doctor");
   if(mj) return {name:fixName(mj.val), src:"vote", n:mj.total, at:mj.at};
   if(a && a.exp) return {name:fixName(a.doctor), src:"exp"};           // متوقع لهذه النوبة فقط
@@ -630,10 +630,10 @@ async function refresh(){
   if(txt!==shown){ nm.textContent=txt; nm.classList.remove("swap"); void nm.offsetWidth; if(shown) nm.classList.add("swap"); shown=txt; }
   const tag=$("tag");
   tag.className = "tag " + ({adm:"adm",vote:"vote",exp:"exp",none:"exp"})[r.src];
-  tag.textContent = ({adm:"✔ معتمد", vote:"✔ أدخله المتواجدون في المركز", exp:"الطبيب المتوقع حسب الجدول – لم يُؤكَّد بعد", none:"كن أول من يحدّث المناوب من داخل المركز"})[r.src];
+  tag.textContent = ({adm:"✔ تم الإدخال من قبل الأدمن", vote:"✔ أدخله المتواجدون في المركز", exp:"الطبيب المتوقع حسب الجدول – لم يُؤكَّد بعد", none:"كن أول من يحدّث المناوب من داخل المركز"})[r.src];
   const realDay = ymd(bh(Date.now())), dname = DAYS[new Date(realDay+"T00:00:00Z").getUTCDay()];
   const shiftDayName = DAYS[new Date(cur.day+"T00:00:00Z").getUTCDay()];
-  $("meta").textContent = `${dname} · ${isOff(realDay)?"إجازة رسمية – دوام الإجازات":"يوم عمل"}` + (realDay!==cur.day?` · نوبة آخر ليل مستمرة حتى 7 ص`:"") + (r.src==="vote"?` · ${r.n} تحديث · آخر تأكيد ${ago(r.at)}`:"");
+  $("meta").textContent = `${dname} · ${isOff(realDay)?"إجازة رسمية – دوام الإجازات":"يوم عمل"}` + (realDay!==cur.day?` · نوبة آخر ليل مستمرة حتى 7 ص`:"") + (r.src==="vote"?` · ${r.n} تحديث · آخر تأكيد ${ago(r.at)}`:"") + (r.src==="adm"&&r.at?` · تم الإدخال ${ago(r.at).replace("منذ","قبل")}`:"");
 
   // بعد منتصف الليل: نعرض شبكة اليوم الجديد، مع نوبة آخر ليل الجارية في أولها
   let rows = cur.list.map(s=>({day:cur.day,s,now:s.k===cur.sh.k,t:s.t}));
