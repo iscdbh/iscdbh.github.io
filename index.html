@@ -391,6 +391,7 @@ document.getElementById("gateForm").addEventListener("submit",async e=>{
     <button class="x" id="close" aria-label="إغلاق">×</button>
     <h2 id="sh">تحديث المناوبة</h2>
     <div class="status" id="geo"></div>
+    <button class="send ghost" id="admOut" hidden>تسجيل الخروج من وضع الأدمن</button>
     <div id="form" hidden>
       <h3>النوبة</h3>
       <div class="grid" id="shifts"></div>
@@ -979,10 +980,21 @@ async function sha(s){const b=await crypto.subtle.digest("SHA-256",new TextEncod
 function adminMode(){
   buildShifts();
   $("geo").className="status ok"; $("geo").textContent="وضع الأدمن – لا يلزم التواجد في المركز";
-  $("form").hidden=false; $("aClear").hidden=false; $("aExp").hidden=false; $("logBox").hidden=false; renderLog(); $("admArea").hidden=true;
+  $("admOut").hidden=false; $("form").hidden=false; $("aClear").hidden=false; $("aExp").hidden=false; $("logBox").hidden=false; renderLog(); $("admArea").hidden=true;
   $("send").textContent="حفظ واعتماد"; $("send").classList.add("dark");
   holBtn();
 }
+
+/* تسجيل خروج الأدمن: إخفاء كل أدواته والعودة لوضع الزائر */
+$("admOut").onclick=()=>{
+  isAdmin=false; banArm=null; holArmed=false;
+  for(const id of ["admOut","form","aClear","aExp","aHolBtn","logBox","admLogin"]) $(id).hidden=true;
+  $("logBox").open=false; $("logList").innerHTML=""; $("banList").innerHTML="";
+  $("pw").value=""; $("pwRes").textContent=""; $("admArea").hidden=false;
+  $("send").textContent="إرسال"; $("send").classList.remove("dark");
+  resetForm();
+  $("geo").className="status ok"; $("geo").textContent="تم تسجيل الخروج من وضع الأدمن";
+};
 
 /* إجازة رسمية إضافية: الأدمن فقط، بزر منفصل مع تأكيد */
 let holArmed=false;
