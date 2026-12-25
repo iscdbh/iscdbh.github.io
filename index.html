@@ -9,10 +9,8 @@
 document.documentElement.classList.add("gated","checking");
 </script>
 <script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-app-compat.js"></script>
-<script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-app-check-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-auth-compat.js"></script>
 <script>
-// App Check: حارس يمنع الوصول إلى قاعدة البيانات من خارج هذا الموقع
 try{
   window.FB_CFG={
     apiKey:"AIzaSyBtvOFplhZdbBmI3GWgsSECfULyEdJPhaQ",
@@ -22,7 +20,6 @@ try{
     appId:"1:359349776894:web:82dabd353614cef68210af"
   };
   firebase.initializeApp(window.FB_CFG);
-  firebase.appCheck().activate(new firebase.appCheck.ReCaptchaEnterpriseProvider("6Lf590cuAAAAAIX7hs1b6MsdrJeucuKiTatqAsJF"), true);
 }catch(e){}
 </script>
 <title>أصدقاء السكلر</title>
@@ -289,6 +286,8 @@ ktiq2Y7ZgtmQ2YrZhdmNINmI2Y7YtdmO2YTZkdmO2Ykg2KfZhNmE2ZHZjtmH2Y8g2LnZjtmE2Y7ZiSDZ
    للتغيير الشهري: يُحذف حساب members ويُضاف من جديد بكلمة أخرى، وتضاف بصمة الكلمة المنتهية إلى OLD_HASHES. */
 const OLD_HASHES=["93550c769715834bef20a5b99a203d580e8d29c8b1fa48c3cb9bd9073543b7e5"];
 const EXPIRED_MSG="انتهت صلاحية كلمة السر السابقة، تابع صفحة الانستقرام لآخر تحديث";
+// مهلة: لا تبقى الشاشة معلقة بلا رسالة إذا لم يصل رد
+window.withTimeout=p=>Promise.race([p,new Promise((_,no)=>setTimeout(()=>no({code:"auth/network-request-failed"}),20000))]);
 window.authErr=e=>{
   const c=String((e&&e.code)||"")+" "+String((e&&e.message)||"");
   if(/wrong-password|invalid-credential|invalid-login|INVALID_LOGIN|user-not-found|invalid-email|missing-password/.test(c)) return "bad";
@@ -309,7 +308,7 @@ window.authErr=e=>{
   document.getElementById("gateForm").addEventListener("submit",async e=>{
     e.preventDefault();
     const raw=pw.value.trim(); if(!raw||!auth||btn.disabled) return;
-    btn.disabled=true; err.textContent="";
+    btn.disabled=true; err.textContent="جارٍ الدخول…";
     try{
       const tries=[...new Set([raw, raw.replace(/\u2026/g,".."), raw.replace(/\u2026/g,"...")])];
       for(const t of tries){
@@ -317,7 +316,7 @@ window.authErr=e=>{
         if(OLD_HASHES.includes([...new Uint8Array(b)].map(x=>x.toString(16).padStart(2,"0")).join(""))){ err.textContent=EXPIRED_MSG; return; }
       }
       let last=null;
-      for(const t of tries){ try{ await auth.signInWithEmailAndPassword("members@example.com",t); open(); return; }catch(x){ last=x; if(window.authErr(x)!=="bad") break; } }
+      for(const t of tries){ try{ await window.withTimeout(auth.signInWithEmailAndPassword("members@example.com",t)); open(); return; }catch(x){ last=x; if(window.authErr(x)!=="bad") break; } }
       const m=window.authErr(last); err.textContent = m==="bad" ? "كلمة المرور غير صحيحة" : m;
     }finally{ btn.disabled=false; }
   });
@@ -553,11 +552,6 @@ let DEV_NAME = DEV_KIND;
   }catch(e){}
 })();
 const FB = CONFIG.firebase.replace(/\/$/,"");
-// تذكرة App Check تُرفق مع كل طلب؛ القاعدة ترفض ما لا يحملها بعد التفعيل
-async function acHead(){
-  try{ if(window.firebase && firebase.appCheck){ const r=await firebase.appCheck().getToken(); if(r&&r.token) return {"X-Firebase-AppCheck":r.token}; } }catch(e){}
-  return {};
-}
 // جلسة الأدمن منفصلة عن جلسة الأعضاء، وتنتهي بتحديث الصفحة أو بزر الخروج
 let admAuth=null; try{ admAuth=firebase.initializeApp(window.FB_CFG,"adm").auth(); }catch(e){}
 async function dbUrl(path,q=""){
@@ -567,7 +561,7 @@ async function dbUrl(path,q=""){
   catch(e){ if(!isAdmin && /user-token-expired|user-not-found|user-disabled|invalid-user-token/.test((e&&e.code)||"")){ try{ await firebase.auth().signOut(); }catch(_){} window.sessionEnded(); } throw e; }
 }
 async function dbReq(path,opt={},q=""){
-  const r=await fetch(await dbUrl(path,q),{...opt,headers:await acHead()}); if(!r.ok) throw new Error("db "+r.status); return r.json();
+  const r=await fetch(await dbUrl(path,q),opt); if(!r.ok) throw new Error("db "+r.status); return r.json();
 }
 const db = {
   async get(path,def){ const d=await dbReq(path); return d==null?def:d; },
@@ -1109,7 +1103,7 @@ $("pwGo").onclick=async()=>{
     const full=({oxy:"oxy-110",oxy110:"oxy-110",im:"im-99",im99:"im-99",iv:"iv-77",iv77:"iv-77"})[code]||code;
     let u=null, last=null;
     for(const c of new Set([full, full.split("-")[0]])){
-      try{ u=(await admAuth.signInWithEmailAndPassword(`${c}@example.com`,raw)).user; break; }catch(e){ last=e; if(window.authErr(e)!=="bad") break; }
+      try{ u=(await window.withTimeout(admAuth.signInWithEmailAndPassword(`${c}@example.com`,raw))).user; break; }catch(e){ last=e; if(window.authErr(e)!=="bad") break; }
     }
     if(!u){ const m=window.authErr(last); return fail(m==="bad"?"الرمز أو كلمة المرور غير صحيحة":m); }
     if(!CONFIG.admins[u.uid]){ await admAuth.signOut(); return fail("هذا الحساب ليس من حسابات الأدمن"); }
