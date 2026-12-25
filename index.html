@@ -23,6 +23,15 @@ try{
 }catch(e){}
 </script>
 <title>أصدقاء السكلر</title>
+<meta property="og:type" content="website">
+<meta property="og:title" content="أصدقاء السكلر">
+<meta property="og:description" content="صفحة اجتماعية خاصة">
+<meta property="og:url" content="https://iscdbh.github.io/">
+<meta property="og:image" content="https://iscdbh.github.io/preview.jpg">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:image" content="https://iscdbh.github.io/preview.jpg">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Readex+Pro:wght@300;400;600;800&display=swap" rel="stylesheet">
 <style>
@@ -402,15 +411,8 @@ window.authErr=e=>{
   <button class="cta" id="open">أنا داخل المبنى – حدّث الدكتور المناوب</button>
   <p class="note">التحديث متاح فقط لمن يتواجد فعلياً داخل مجمع السلمانية الطبي، ويُتحقق من ذلك عبر موقع جهازك.</p>
 </main>
-<footer>هذه صفحة تطوعية من ابتكارات مرضى السكلر، وليست لها علاقة بأي جهة رسمية.<div id="vtotal" style="margin-top:8px"></div></footer>
+<footer>هذه صفحة تطوعية من ابتكارات مرضى السكلر، وليست لها علاقة بأي جهة رسمية.<div id="vtotal" hidden style="margin-top:8px"></div></footer>
 
-<div class="ad" id="ad" role="dialog" aria-modal="true" aria-labelledby="adT" hidden>
-  <div class="box">
-    <button class="x" id="adX" aria-label="إغلاق">×</button>
-    <p class="adT" id="adT">رحم الله من يقرأ لروحه الفاتحة</p>
-    <img src="condolence.jpg" alt="إنا لله وإنا إليه راجعون. انتقل إلى رحمة الله الشاب محمد طارش من سكنة منطقة بني جمرة، وسبب الوفاة نوبة سكلر حادة. الفاتحة" width="1199" height="1312">
-  </div>
-</div>
 <div class="veil" id="veil" role="dialog" aria-modal="true" aria-labelledby="sh">
   <div class="sheet">
     <button class="x" id="close" aria-label="إغلاق">×</button>
@@ -707,7 +709,8 @@ async function visits(){
     const fresh = LS.get("sk_seen","")!==today;
     if(fresh){ await db.push(`visits/${today}`,1); LS.set("sk_seen",today); }
     $("visits").textContent = `👁 زوار اليوم: ${(await db.count(`visits/${today}`)).toLocaleString("ar")}`;
-    $("vtotal").textContent = `👥 إجمالي الزوار منذ إطلاق الموقع: ${(await totalVisits()).toLocaleString("ar")}`;
+    // مخفي مؤقتاً (لإرجاعه: احذف // من السطر التالي وكلمة hidden من عنصر vtotal)
+    // $("vtotal").textContent = `👥 إجمالي الزوار منذ إطلاق الموقع: ${(await totalVisits()).toLocaleString("ar")}`;
   }catch(e){}
 }
 
@@ -1137,16 +1140,6 @@ $("tipNext").onclick=showTip; showTip();
   // ذكر واحد في كل زيارة، ويتبدل مع كل فتح أو تحديث للصفحة
   const di=(LS.get("sk_dhikr",-1)+1)%DHIKR.length; LS.set("sk_dhikr",di);
   $("dhikrT").textContent=DHIKR[di];
-}
-
-/* ===================== إعلان مؤقت ===================== */
-{
-  const AD_ID="condolence-2026-12-08", AD_END=Date.parse("2026-12-09T07:47:00+03:00");   // 24 ساعة
-  const ad=$("ad"), close=()=>{ ad.hidden=true; LS.set("sk_ad_"+AD_ID,1); };
-  if(Date.now()<AD_END && !LS.get("sk_ad_"+AD_ID,0)) setTimeout(()=>{ ad.hidden=false; $("adX").focus(); },1800);
-  $("adX").onclick=close;
-  ad.onclick=e=>{ if(e.target===ad) close(); };
-  addEventListener("keydown",e=>{ if(e.key==="Escape" && !ad.hidden) close(); });
 }
 
 refresh(); visits(); setInterval(()=>{refresh(); if($("veil") && $("veil").classList.contains("open")) buildShifts(false);},30000); setInterval(visits,60000);
