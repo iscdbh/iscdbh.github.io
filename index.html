@@ -891,11 +891,10 @@ async function aiPredict(){
       }
       if(yest) delete sc[yest];
     }
-    // تطبيق قواعد النوبات: لا يُتوقع طبيب غير معتاد (مثل سيد ش*ف أول ليل الإجازات إن لم يكن طبيب النهار)
-    let dd=null;
-    if(k==="n1" && isOff(day)){ const kn=resolve(day,"day"); dd = (kn.src==="adm"||kn.src==="vote") ? canonDoc(kn.name) : (predict(day,"day")||{}).doc || null;
-      if(dd && sc[dd]) sc[dd]*=1.15; }   // طبيب النهار يواصل أول ليل في الإجازات فقط
-    const allow=usualList(day,k,dd);
+    // تطبيق قواعد النوبات: لا يُتوقع طبيب غير معتاد (مثل سيد ش*ف أول ليل الإجازات)
+    if(k==="n1" && isOff(day)){ const kn=resolve(day,"day"), dd = (kn.src==="adm"||kn.src==="vote") ? canonDoc(kn.name) : (predict(day,"day")||{}).doc || null;
+      if(dd && !/ميدكل/.test(dd)) delete sc[dd]; }   // طبيب نهار الإجازة لا يستلم أول ليل نفس اليوم إلا نادراً جداً (عدا الميدكل لأنهم أشخاص مختلفون)
+    const allow=usualList(day,k);
     if(allow){ const f={}; for(const d in sc) if(allow.includes(d)) f[d]=sc[d]; if(Object.keys(f).length) { for(const d in sc) delete sc[d]; Object.assign(sc,f); } }
     const tot=Object.values(sc).reduce((a,b)=>a+b,0); if(!tot) return null;
     const best=Object.entries(sc).sort((a,b)=>b[1]-a[1]);
