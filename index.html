@@ -125,7 +125,7 @@ footer{position:relative;z-index:1;text-align:center;font-size:13px;opacity:.75;
 .opt[aria-pressed=true]{border-color:var(--h1);background:color-mix(in srgb,var(--h1) 14%,#fff);font-weight:600}
 .opt small{display:block;font-size:13px;color:#666}
 .send{width:100%;margin-top:18px;font:600 17px "Readex Pro",sans-serif;border:0;border-radius:14px;min-height:52px;background:var(--h1);color:#fff;cursor:pointer}
-.send.dark{background:#111}.admin[hidden]{display:none}.send.ghost{background:#eee;color:#111;margin-top:8px}
+.send.dark{background:#111}.admin[hidden]{display:none}.send.ghost{background:#eee;color:#111;margin-top:8px}.send.red{background:#dc2626;color:#fff;margin-top:8px}
 .send:disabled{opacity:.4;cursor:not-allowed}
 .status{margin-top:12px;font-size:15px;line-height:1.6}
 .status.err{color:#b91c1c}.status.ok{color:#15803d}
@@ -391,7 +391,6 @@ document.getElementById("gateForm").addEventListener("submit",async e=>{
     <button class="x" id="close" aria-label="إغلاق">×</button>
     <h2 id="sh">تحديث المناوبة</h2>
     <div class="status" id="geo"></div>
-    <button class="send ghost" id="admOut" hidden>تسجيل الخروج من وضع الأدمن</button>
     <div id="form" hidden>
       <h3>النوبة</h3>
       <div class="grid" id="shifts"></div>
@@ -407,6 +406,7 @@ document.getElementById("gateForm").addEventListener("submit",async e=>{
       <button class="send ghost" id="aExp" hidden disabled>حفظ كطبيب متوقع لهذه النوبة فقط</button>
       <button class="send ghost" id="aClear" hidden>إلغاء ما أدخله الأدمن لهذه النوبة</button>
       <button class="send ghost" id="aHolBtn" hidden></button>
+      <button class="send red" id="admOut" hidden>تسجيل الخروج من وضع الأدمن</button>
       <details class="log" id="logBox" hidden>
         <summary>سجل الإدخالات وحظر الأجهزة</summary>
         <p class="logn">الجهاز المحظور يُمنع من فتح الموقع نهائياً، وتُلغى كل إدخالاته السابقة.</p>
