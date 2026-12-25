@@ -455,7 +455,6 @@ window.authErr=e=>{
     <div class="admin" id="admArea">
       <button class="link" id="admOpen">إدخال الطبيب للأدمن</button>
       <div id="admLogin" hidden>
-        <input class="fld" id="admCode" type="text" dir="ltr" placeholder="رمز الأدمن" aria-label="رمز الأدمن" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false">
         <input class="fld" id="pw" type="password" placeholder="كلمة المرور" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false">
         <button class="send dark" id="pwGo">دخول</button>
         <div class="status" id="pwRes"></div>
@@ -1027,7 +1026,7 @@ $("admOut").onclick=()=>{
   for(const v of allVotes){ delete v.dn; delete v.dk; }
   for(const id of ["admOut","form","aClear","aExp","aHolBtn","logBox","admLogin"]) $(id).hidden=true;
   $("logBox").open=false; $("logList").innerHTML=""; $("banList").innerHTML="";
-  $("pw").value=""; $("admCode").value=""; $("pwRes").textContent=""; $("admArea").hidden=false;
+  $("pw").value=""; $("pwRes").textContent=""; $("admArea").hidden=false;
   $("send").textContent="إرسال"; $("send").classList.remove("dark");
   resetForm();
   $("geo").className="status ok"; $("geo").textContent="تم تسجيل الخروج من وضع الأدمن";
@@ -1091,28 +1090,29 @@ $("logBox").onclick=async e=>{
     $("res").className="status ok"; $("res").textContent = ban ? "تم حظر الجهاز وإلغاء إدخالاته" : "أُلغي الحظر"; }
   catch(err){ $("res").className="status err"; $("res").textContent="تعذّر الحفظ"; }
 };
-$("admOpen").onclick=()=>{ $("admLogin").hidden=!$("admLogin").hidden; if(!$("admLogin").hidden) $("admCode").focus(); };
+$("admOpen").onclick=()=>{ $("admLogin").hidden=!$("admLogin").hidden; if(!$("admLogin").hidden) $("pw").focus(); };
 $("pwGo").onclick=async()=>{
-  const res=$("pwRes"), raw=$("pw").value.trim(), code=$("admCode").value.trim().toLowerCase().replace(/\s+/g,"").replace(/@.*$/,"");
+  const res=$("pwRes"), raw=$("pw").value.trim();
   const fail=m=>{ res.className="status err"; res.textContent=m; };
-  if(!code||!raw) return fail("اكتب رمز الأدمن وكلمة المرور");
+  if(!raw) return fail("اكتب كلمة المرور");
   if(!admAuth) return fail("تعذّر الاتصال، حدّث الصفحة وحاول مرة أخرى.");
   $("pwGo").disabled=true; res.className="status"; res.innerHTML='<span class="spin"></span> جارٍ الدخول…';
   try{
     await admAuth.setPersistence("none");
-    const full=({oxy:"oxy-110",oxy110:"oxy-110",im:"im-99",im99:"im-99",iv:"iv-77",iv77:"iv-77"})[code]||code;
-    let u=null, last=null;
-    for(const c of new Set([full, full.split("-")[0]])){
-      try{ u=(await window.withTimeout(admAuth.signInWithEmailAndPassword(`${c}@example.com`,raw))).user; break; }catch(e){ last=e; if(window.authErr(e)!=="bad") break; }
+    // كلمة المرور وحدها تكفي: تُجرَّب على حسابات الأدمن، بدءاً بآخر حساب دخل من هذا الجهاز
+    const last=LS.get("sk_adm",""), list=["dda","oxy-110","im-99","iv-77","oxy","im","iv"];
+    let u=null, other="";
+    for(const c of new Set(list.includes(last)?[last,...list]:list)){
+      try{ u=(await window.withTimeout(admAuth.signInWithEmailAndPassword(`${c}@example.com`,raw))).user; LS.set("sk_adm",c); break; }
+      catch(e){ const m=window.authErr(e); if(m!=="bad"){ other=m; if(!/too-many-requests/.test((e&&e.code)||"")) break; } }
     }
-    if(!u){ const m=window.authErr(last); return fail(m==="bad"?"الرمز أو كلمة المرور غير صحيحة":m); }
+    if(!u) return fail(other||"كلمة المرور غير صحيحة");
     if(!CONFIG.admins[u.uid]){ await admAuth.signOut(); return fail("هذا الحساب ليس من حسابات الأدمن"); }
     isAdmin=true; isOwner=u.uid===CONFIG.owner; adminTag=CONFIG.admins[u.uid];
     $("pw").value=""; res.textContent=""; $("admLogin").hidden=true; adminMode();
   }catch(e){ fail("تعذّر الدخول، حاول مرة أخرى."); }
   finally{ $("pwGo").disabled=false; }
 };
-$("admCode").onkeydown=e=>{if(e.key==="Enter")$("pw").focus()};
 $("pw").onkeydown=e=>{if(e.key==="Enter")$("pwGo").click()};
 $("aClear").onclick=async()=>{
   const id=pick.shift.id;
