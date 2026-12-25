@@ -5,23 +5,23 @@
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <meta name="robots" content="noindex,nofollow">
 <script>
-// قفل المنصة بكلمة مرور (كلمة المنصة أو كلمات الأدمن). تُحفظ بعد أول دخول على هذا الجهاز.
-window.GATE_HASHES=["93550c769715834bef20a5b99a203d580e8d29c8b1fa48c3cb9bd9073543b7e5","a46868ba6df45fea8ec51207d8d557fe35f7e4fc1ebe3a23af5c35fca0903143","5bab99bd46a439edbb5fb793622e39b5a776de8c34e934e2778ddce2973755f2"];
-try{ if(!window.GATE_HASHES.includes(JSON.parse(localStorage.getItem("sk_gate")||'""'))) document.documentElement.classList.add("gated"); }
-catch(e){ document.documentElement.classList.add("gated"); }
+// الموقع مقفل حتى يتم الدخول بحساب الأعضاء المشترك في Firebase
+document.documentElement.classList.add("gated","checking");
 </script>
 <script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-app-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-app-check-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-auth-compat.js"></script>
 <script>
 // App Check: حارس يمنع الوصول إلى قاعدة البيانات من خارج هذا الموقع
 try{
-  firebase.initializeApp({
+  window.FB_CFG={
     apiKey:"AIzaSyBtvOFplhZdbBmI3GWgsSECfULyEdJPhaQ",
     authDomain:"scdbh-5ada5.firebaseapp.com",
     databaseURL:"https://scdbh-5ada5-default-rtdb.europe-west1.firebasedatabase.app",
     projectId:"scdbh-5ada5",
     appId:"1:359349776894:web:82dabd353614cef68210af"
-  });
+  };
+  firebase.initializeApp(window.FB_CFG);
   firebase.appCheck().activate(new firebase.appCheck.ReCaptchaEnterpriseProvider("6Lf590cuAAAAAIX7hs1b6MsdrJeucuKiTatqAsJF"), true);
 }catch(e){}
 </script>
@@ -166,7 +166,7 @@ footer{position:relative;z-index:1;text-align:center;font-size:13px;opacity:.75;
 .conf.h{background:#dcfce7;color:#166534}.conf.m{background:#fef9c3;color:#854d0e}.conf.l{background:#f3f4f6;color:#4b5563}
 .locked{grid-column:1/-1;background:#f0fdf4;border:2px solid #86efac;border-radius:14px;padding:12px;font-size:15px;line-height:1.6}
 .locked small{display:block;color:#555;font-size:13px}
-.gate{display:none}
+.gate{display:none}.checking .gate form{visibility:hidden}
 .gated .gate{position:fixed;inset:0;z-index:60;display:flex;align-items:center;justify-content:center;padding:20px;background:radial-gradient(120% 90% at 50% 10%,#0a4a35,#052a1e);color:#fff}
 .gated main,.gated footer,.gated .top,.gated .ad{visibility:hidden}
 .gate form{width:min(360px,100%);text-align:center}
@@ -285,17 +285,43 @@ ktiq2Y7ZgtmQ2YrZhdmNINmI2Y7YtdmO2YTZkdmO2Ykg2KfZhNmE2ZHZjtmH2Y8g2LnZjtmE2Y7ZiSDZ
   </form>
 </div>
 <script>
-document.getElementById("gateForm").addEventListener("submit",async e=>{
-  e.preventDefault();
-  const raw=document.getElementById("gatePw").value.trim();
-  const tries=[raw, raw.replace(/\u2026/g,".."), raw.replace(/\u2026/g,"...")];
-  for(const t of tries){
-    const b=await crypto.subtle.digest("SHA-256",new TextEncoder().encode(t));
-    const h=[...new Uint8Array(b)].map(x=>x.toString(16).padStart(2,"0")).join("");
-    if(window.GATE_HASHES.includes(h)){ try{localStorage.setItem("sk_gate",JSON.stringify(h))}catch(_){} document.documentElement.classList.remove("gated"); window.startApp(); return; }
-  }
-  document.getElementById("gateErr").textContent="كلمة المرور غير صحيحة";
-});
+/* الدخول بحساب مشترك في Firebase: كلمة المرور لا توجد في هذا الملف.
+   للتغيير الشهري: يُحذف حساب members ويُضاف من جديد بكلمة أخرى، وتضاف بصمة الكلمة المنتهية إلى OLD_HASHES. */
+const OLD_HASHES=["93550c769715834bef20a5b99a203d580e8d29c8b1fa48c3cb9bd9073543b7e5"];
+const EXPIRED_MSG="انتهت صلاحية كلمة السر السابقة، تابع صفحة الانستقرام لآخر تحديث";
+window.authErr=e=>{
+  const c=String((e&&e.code)||"")+" "+String((e&&e.message)||"");
+  if(/wrong-password|invalid-credential|invalid-login|INVALID_LOGIN|user-not-found|invalid-email|missing-password/.test(c)) return "bad";
+  if(/too-many-requests/.test(c)) return "محاولات كثيرة، انتظر قليلاً ثم حاول مرة أخرى.";
+  if(/network-request-failed/.test(c)) return "تعذّر الاتصال، تأكد من الإنترنت وحاول مرة أخرى.";
+  return "تعذّر الدخول ("+(((e&&e.code)||"خطأ")+"").replace("auth/","")+")";
+};
+{
+  const root=document.documentElement, err=document.getElementById("gateErr"), pw=document.getElementById("gatePw"), btn=document.querySelector("#gateForm button");
+  const get=k=>{try{return localStorage.getItem(k)}catch(_){return null}}, set=(k,v)=>{try{v===null?localStorage.removeItem(k):localStorage.setItem(k,v)}catch(_){}};
+  const open=()=>{ set("sk_in","1"); set("sk_gate",null); root.classList.remove("gated","checking"); window.startApp(); };
+  const lock=()=>{ root.classList.remove("checking"); if(get("sk_in")||get("sk_gate")) err.textContent=EXPIRED_MSG; };
+  // انتهت الجلسة (تغيّرت كلمة المرور): العودة لشاشة الدخول
+  window.sessionEnded=()=>{ location.reload(); };
+  let auth=null; try{ auth=firebase.auth(); }catch(_){}
+  if(!auth){ root.classList.remove("checking"); err.textContent="تعذّر الاتصال، حدّث الصفحة وحاول مرة أخرى."; }
+  else{ const off=auth.onAuthStateChanged(u=>{ off(); u?open():lock(); },lock); }
+  document.getElementById("gateForm").addEventListener("submit",async e=>{
+    e.preventDefault();
+    const raw=pw.value.trim(); if(!raw||!auth||btn.disabled) return;
+    btn.disabled=true; err.textContent="";
+    try{
+      const tries=[...new Set([raw, raw.replace(/\u2026/g,".."), raw.replace(/\u2026/g,"...")])];
+      for(const t of tries){
+        const b=await crypto.subtle.digest("SHA-256",new TextEncoder().encode(t));
+        if(OLD_HASHES.includes([...new Uint8Array(b)].map(x=>x.toString(16).padStart(2,"0")).join(""))){ err.textContent=EXPIRED_MSG; return; }
+      }
+      let last=null;
+      for(const t of tries){ try{ await auth.signInWithEmailAndPassword("members@example.com",t); open(); return; }catch(x){ last=x; if(window.authErr(x)!=="bad") break; } }
+      const m=window.authErr(last); err.textContent = m==="bad" ? "كلمة المرور غير صحيحة" : m;
+    }finally{ btn.disabled=false; }
+  });
+}
 </script>
 <!-- محتوى المنصة خامل هنا: لا يُعرض ولا تُطلب أي بيانات إلا بعد كلمة المرور (يمنع ظهوره في وضع القراءة) -->
 <template id="app">
@@ -430,6 +456,7 @@ document.getElementById("gateForm").addEventListener("submit",async e=>{
     <div class="admin" id="admArea">
       <button class="link" id="admOpen">إدخال الطبيب للأدمن</button>
       <div id="admLogin" hidden>
+        <input class="fld" id="admCode" type="text" dir="ltr" placeholder="رمز الأدمن" aria-label="رمز الأدمن" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false">
         <input class="fld" id="pw" type="password" placeholder="كلمة المرور" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false">
         <button class="send dark" id="pwGo">دخول</button>
         <div class="status" id="pwRes"></div>
@@ -445,10 +472,14 @@ const CONFIG = {
   lat: 26.2160, lng: 50.5755,   // مركز مجمع السلمانية الطبي
   radius: 700,                  // يغطي حدود مجمع السلمانية بالكامل
   firebase: "https://scdbh-5ada5-default-rtdb.europe-west1.firebasedatabase.app",
-  adminHashes: [
-    "a46868ba6df45fea8ec51207d8d557fe35f7e4fc1ebe3a23af5c35fca0903143",   // الأدمن الأول
-    "5bab99bd46a439edbb5fb793622e39b5a776de8c34e934e2778ddce2973755f2"    // الأدمن الثاني
-  ],
+  // حسابات الأدمن في Firebase (المعرّف → الرمز الظاهر). الصلاحيات نفسها مفروضة في قواعد قاعدة البيانات
+  admins: {
+    "UHNlh9064hQNqnKyszNjyIAGsEH2":"DDA",
+    "DvZ9ZutVoKUdLp6rVxeTmReS67L2":"Oxy-110",
+    "SA03qREhqYcgmJznVOnR1DLh8SR2":"IM-99",
+    "MpAFfSBvpccKPd7lNbb3k2o8csj2":"IV-77"
+  },
+  owner: "UHNlh9064hQNqnKyszNjyIAGsEH2",   // الوحيد الذي يحظر ويرى سجل الإدخالات
   loadWindowHrs: 3,
   // إجازات رسمية ثابتة (MM-DD) – أضف الإجازات الدينية من لوحة الأدمن
   holidays: ["12-16","12-17","05-01","01-01"]   // إجازات ثابتة كل سنة (العيد الوطني، عيد العمال، رأس السنة)؛ والأعياد المتنقلة يحددها الأدمن
@@ -527,17 +558,23 @@ async function acHead(){
   try{ if(window.firebase && firebase.appCheck){ const r=await firebase.appCheck().getToken(); if(r&&r.token) return {"X-Firebase-AppCheck":r.token}; } }catch(e){}
   return {};
 }
+// جلسة الأدمن منفصلة عن جلسة الأعضاء، وتنتهي بتحديث الصفحة أو بزر الخروج
+let admAuth=null; try{ admAuth=firebase.initializeApp(window.FB_CFG,"adm").auth(); }catch(e){}
+async function dbUrl(path,q=""){
+  const u=(isAdmin && admAuth && admAuth.currentUser) || firebase.auth().currentUser;
+  if(!u){ if(!isAdmin) window.sessionEnded(); throw 0; }
+  try{ return `${FB}/${path}.json?auth=${await u.getIdToken()}${q}`; }
+  catch(e){ if(!isAdmin && /user-token-expired|user-not-found|user-disabled|invalid-user-token/.test((e&&e.code)||"")){ try{ await firebase.auth().signOut(); }catch(_){} window.sessionEnded(); } throw e; }
+}
+async function dbReq(path,opt={},q=""){
+  const r=await fetch(await dbUrl(path,q),{...opt,headers:await acHead()}); if(!r.ok) throw new Error("db "+r.status); return r.json();
+}
 const db = {
-  async get(path,def){ if(!FB) return LS.get("sk:"+path,def);
-    const r=await fetch(`${FB}/${path}.json`,{headers:await acHead()}); const d=await r.json(); return d==null?def:d; },
-  async put(path,val){ if(!FB){ LS.set("sk:"+path,val); return; }
-    const r=await fetch(`${FB}/${path}.json`,{method:"PUT",body:JSON.stringify(val),headers:await acHead()}); if(!r.ok) throw 0; },
-  async push(path,val){ if(!FB){ const o=LS.get("sk:"+path,{}); o[Date.now()+"_"+Math.random().toString(36).slice(2,6)]=val; LS.set("sk:"+path,o); return; }
-    const r=await fetch(`${FB}/${path}.json`,{method:"POST",body:JSON.stringify(val),headers:await acHead()}); if(!r.ok) throw 0; },
-  async del(path){ if(!FB){ try{localStorage.removeItem("sk:"+path)}catch(e){} return; }
-    await fetch(`${FB}/${path}.json`,{method:"DELETE",headers:await acHead()}); },
-  async count(path){ if(!FB) return Object.keys(LS.get("sk:"+path,{})).length;
-    const r=await fetch(`${FB}/${path}.json?shallow=true`,{headers:await acHead()}); const d=await r.json(); return d?Object.keys(d).length:0; }
+  async get(path,def){ const d=await dbReq(path); return d==null?def:d; },
+  async put(path,val){ await dbReq(path,{method:"PUT",body:JSON.stringify(val)}); },
+  async push(path,val){ return (await dbReq(path,{method:"POST",body:JSON.stringify(val)})||{}).name; },
+  async del(path){ await dbReq(path,{method:"DELETE"}); },
+  async count(path){ const d=await dbReq(path,{},"&shallow=true"); return d?Object.keys(d).length:0; }
 };
 if(!FB) $("demo").hidden = false;
 
@@ -577,6 +614,7 @@ function majority(votes, key){
 const ago = t => { const m=Math.round((Date.now()-t)/60000); return m<1?"الآن":m<60?`منذ ${m} دقيقة`:`منذ ${Math.round(m/60)} ساعة`; };
 const esc = s => String(s).replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 
+const softBan=new Set();   // تجاهل تلقائي للإدخالات المتضاربة على هذا الجهاز، والحظر الفعلي يُسجل من حساب المالك
 let cur, adminMap={}, votesBy={}, allVotes=[], shown="", todayRows=[], aiOn=false, dataSig="";
 // إخفاء أحرف من أسماء الأطباء (لأسباب قانونية): الحرف الأول والأخير ظاهران والباقي نجوم
 function maskName(n){
@@ -591,7 +629,7 @@ const fixName = n => {                                               // توحي
 function resolve(day,k){
   const id=`${day}_${k}`;
   const a=adminMap[id];
-  if(a && !a.exp) return {name:fixName(a.doctor), src:"adm", at:a.t};          // معتمد
+  if(a && !a.exp) return {name:fixName(a.doctor), src:"adm", at:a.t, by:a.by};          // معتمد
   const mj = majority(votesBy[id]||[], "doctor");
   if(mj) return {name:fixName(mj.val), src:"vote", n:mj.total, at:mj.at};
   if(a && a.exp) return {name:fixName(a.doctor), src:"exp"};           // متوقع لهذه النوبة فقط
@@ -608,14 +646,16 @@ async function refresh(){
     const prevDay = ymd(new Date(Date.parse(cur.day+"T00:00:00Z")-864e5));
     const nextDay = ymd(new Date(Date.parse(cur.day+"T00:00:00Z")+864e5));
     const [prev,next] = await Promise.all([db.get(`votes/${prevDay}`,{}), db.get(`votes/${nextDay}`,{})]);
+    const meta = isOwner ? Object.assign({},...await Promise.all([cur.day,prevDay,nextDay].map(d=>db.get(`meta/${d}`,{}).catch(()=>({}))))) : {};   // تفاصيل الأجهزة: للمالك فقط
     votesBy = {}; allVotes = [];
     const banned = adminMap._banned || {};
     if(banned[DEV] && !isAdmin){ blockSite(); return; }          // جهاز محظور: يُمنع من الموقع كاملاً
-    for(const v of [...Object.values(all||{}),...Object.values(prev||{}),...Object.values(next||{})]){
+    for(const [vid,v] of [...Object.entries(all||{}),...Object.entries(prev||{}),...Object.entries(next||{})]){
       if(!v || !v.shift) continue;
       if(v.doctor) v.doctor=fixName(v.doctor);                   // الأسماء تُعرض وتُقارن مُخفاة دائماً
+      if(meta[vid]){ v.dk=meta[vid].dk; v.dn=meta[vid].dn; }
       allVotes.push(v);
-      if(v.dev && banned[v.dev]) continue;                      // أجهزة محظورة: تُتجاهل إدخالاتها
+      if(v.dev && (banned[v.dev]||softBan.has(v.dev))) continue;                      // أجهزة محظورة: تُتجاهل إدخالاتها
       (votesBy[v.shift] ||= []).push(v);
     }
     const sig = allVotes.length+"|"+JSON.stringify(Object.keys(adminMap).sort().map(k=>[k,(adminMap[k]||{}).doctor,(adminMap[k]||{}).exp]));
@@ -630,7 +670,7 @@ async function refresh(){
   if(txt!==shown){ nm.textContent=txt; nm.classList.remove("swap"); void nm.offsetWidth; if(shown) nm.classList.add("swap"); shown=txt; }
   const tag=$("tag");
   tag.className = "tag " + ({adm:"adm",vote:"vote",exp:"exp",none:"exp"})[r.src];
-  tag.textContent = ({adm:"✔ تم الإدخال من قبل الأدمن", vote:"✔ أدخله المتواجدون في المركز", exp:"الطبيب المتوقع حسب الجدول – لم يُؤكَّد بعد", none:"كن أول من يحدّث المناوب من داخل المركز"})[r.src];
+  tag.textContent = ({adm:"✔ تم الإدخال من قبل الأدمن"+(r.by?` · ${r.by}`:""), vote:"✔ أدخله المتواجدون في المركز", exp:"الطبيب المتوقع حسب الجدول – لم يُؤكَّد بعد", none:"كن أول من يحدّث المناوب من داخل المركز"})[r.src];
   const realDay = ymd(bh(Date.now())), dname = DAYS[new Date(realDay+"T00:00:00Z").getUTCDay()];
   const shiftDayName = DAYS[new Date(cur.day+"T00:00:00Z").getUTCDay()];
   $("meta").textContent = `${dname} · ${isOff(realDay)?"إجازة رسمية – دوام الإجازات":"يوم عمل"}` + (realDay!==cur.day?` · نوبة آخر ليل مستمرة حتى 7 ص`:"") + (r.src==="vote"?` · ${r.n} تحديث · آخر تأكيد ${ago(r.at)}`:"") + (r.src==="adm"&&r.at?` · تم الإدخال ${ago(r.at).replace("منذ","قبل")}`:"");
@@ -713,7 +753,7 @@ function draw(t){
 addEventListener("resize",resize); resize(); requestAnimationFrame(draw);
 
 /* ===================== نموذج الإدخال (للمتواجدين وللأدمن) ===================== */
-let pick={shift:null,doctor:null,load:null}, fix=null, isAdmin=false, avail=[];
+let pick={shift:null,doctor:null,load:null}, fix=null, isAdmin=false, isOwner=false, adminTag="", avail=[];
 // الأطباء المعتادون لكل نوبة؛ البقية تظهر باهتة ويمكن اختيارها مع تحذير
 const D = {sharaf:"دكتور سيد ش*ف الم**ل", jaafar:"دكتور ج**ر آل ط*ق", mamdouh:"دكتور م***ح", raed:"دكتور سيد ر**د الم***ي",
   ahmed:"دكتور أ**د", duha:"دكتورة ض*ى", muath:"دكتور م**ذ", kamal:"دكتور ك**ل", fathi:"دكتور ح**ن ف**ي", med:"دكتور ميدكل 🧑🏻‍⚕️", medF:"دكتورة ميدكل 👩🏻‍⚕️"};
@@ -823,10 +863,11 @@ $("send").onclick=async()=>{
   try{
     if(isAdmin){
       const day=s.day;
-      adminMap[s.id]={doctor:chosenDoctor(),t:Date.now()}; await db.put("admin",adminMap);
-      await db.push(`votes/${day}`,{shift:s.id,doctor:chosenDoctor(),load:pick.load,t:Date.now(),admin:true});
+      await db.put(`admin/${s.id}`,{doctor:chosenDoctor(),t:Date.now(),by:adminTag});
+      await db.push(`votes/${day}`,{shift:s.id,doctor:chosenDoctor(),load:pick.load,t:Date.now(),admin:true,by:adminTag});
     }else{
-      await db.push(`votes/${s.day}`,{shift:s.id,doctor:chosenDoctor(),load:pick.load,t:Date.now(),...fix,dev:DEV,dk:DEV_KIND,dn:DEV_NAME,...(isRare()?{rare:true}:{})});
+      const vid=await db.push(`votes/${s.day}`,{shift:s.id,doctor:chosenDoctor(),load:pick.load,t:Date.now(),dev:DEV,...(isRare()?{rare:true}:{})});
+      if(vid) db.put(`meta/${s.day}/${vid}`,{...fix,dk:DEV_KIND,dn:DEV_NAME}).catch(()=>{});   // الموقع ونوع الجهاز: لا يقرؤها إلا المالك
       voted[s.id]=1; LS.set("sk_voted2",voted);
     }
     r.className="status ok"; r.textContent=isAdmin?"تم الحفظ والاعتماد.":"شكراً! تم تحديث المناوبة.";
@@ -956,7 +997,7 @@ async function autoBan(banned){
   }
   if(!Object.values(pre).some(l=>new Set(l.map(v=>v.dev)).size>=AUTO_BAN_MIN)) return;
   try{ if(!aiModel || Date.now()-aiAt>10*60e3){ aiModel=await aiPredict(); aiAt=Date.now(); } }catch(e){ return; }
-  const act=aiModel.actual||{};
+  const act=aiModel.actual||{}; let fresh=false;
   const doneBefore=(doc,shiftId)=>{                                    // هل غطّى هذا الطبيب نفس النوبة سابقاً؟
     const [d,k]=shiftId.split("_"), off=isOff(d), c=canonDoc(doc);
     return Object.entries(act).some(([id,x])=>{ const [dd,kk]=id.split("_"); return id!==shiftId && kk===k && isOff(dd)===off && x===c; });
@@ -969,27 +1010,30 @@ async function autoBan(banned){
     for(const d of devs){
       if(cnt[byDev[d]]>=2) continue;                                    // اسم كرره جهاز آخر: لا حظر
       const lv=pre[id].find(v=>v.dev===d)||{}, rec={t:Date.now(),auto:true,shift:id,dn:lv.dn||lv.dk||""};
-      try{ await db.put(`admin/_banned/${d}`,rec); (adminMap._banned ||= {})[d]=rec; }catch(e){}
+      if(!softBan.has(d)){ softBan.add(d); fresh=true; }
+      if(isOwner) try{ await db.put(`admin/_banned/${d}`,rec); (adminMap._banned ||= {})[d]=rec; }catch(e){}
     }
   }
+  if(fresh) refresh();
 }
 
 /* ===================== الأدمن ===================== */
-async function sha(s){const b=await crypto.subtle.digest("SHA-256",new TextEncoder().encode(s));return [...new Uint8Array(b)].map(x=>x.toString(16).padStart(2,"0")).join("")}
 function adminMode(){
   buildShifts();
-  $("geo").className="status ok"; $("geo").textContent="وضع الأدمن – لا يلزم التواجد في المركز";
-  $("admOut").hidden=false; $("form").hidden=false; $("aClear").hidden=false; $("aExp").hidden=false; $("logBox").hidden=false; renderLog(); $("admArea").hidden=true;
+  $("geo").className="status ok"; $("geo").textContent=`وضع الأدمن (${adminTag}) – لا يلزم التواجد في المركز`;
+  $("admOut").hidden=false; $("form").hidden=false; $("aClear").hidden=false; $("aExp").hidden=false; $("logBox").hidden=!isOwner; if(isOwner){ renderLog(); refresh(); } $("admArea").hidden=true;
   $("send").textContent="حفظ واعتماد"; $("send").classList.add("dark");
   holBtn();
 }
 
 /* تسجيل خروج الأدمن: إخفاء كل أدواته والعودة لوضع الزائر */
 $("admOut").onclick=()=>{
-  isAdmin=false; banArm=null; holArmed=false;
+  isAdmin=isOwner=false; adminTag=""; banArm=null; holArmed=false;
+  if(admAuth) admAuth.signOut().catch(()=>{});
+  for(const v of allVotes){ delete v.dn; delete v.dk; }
   for(const id of ["admOut","form","aClear","aExp","aHolBtn","logBox","admLogin"]) $(id).hidden=true;
   $("logBox").open=false; $("logList").innerHTML=""; $("banList").innerHTML="";
-  $("pw").value=""; $("pwRes").textContent=""; $("admArea").hidden=false;
+  $("pw").value=""; $("admCode").value=""; $("pwRes").textContent=""; $("admArea").hidden=false;
   $("send").textContent="إرسال"; $("send").classList.remove("dark");
   resetForm();
   $("geo").className="status ok"; $("geo").textContent="تم تسجيل الخروج من وضع الأدمن";
@@ -1015,7 +1059,7 @@ $("aHolBtn").onclick=async()=>{
 /* طبيب متوقع لنوبة محددة فقط (أدمن) – يُستبدل تلقائياً عند إدخال المتواجدين */
 $("aExp").onclick=async()=>{
   const s=pick.shift, r=$("res");
-  try{ adminMap[s.id]={doctor:chosenDoctor(),t:Date.now(),exp:true}; await db.put("admin",adminMap); await refresh();
+  try{ await db.put(`admin/${s.id}`,{doctor:chosenDoctor(),t:Date.now(),exp:true,by:adminTag}); await refresh();
     r.className="status ok"; r.textContent=`حُفظ كطبيب متوقع لنوبة ${s.lab||s.sh.n} فقط`; }
   catch(e){ r.className="status err"; r.textContent="تعذّر الحفظ"; }
 };
@@ -1045,24 +1089,40 @@ $("logBox").onclick=async e=>{
   const ban=b.dataset.ban, un=b.dataset.unban;
   if(ban && banArm!==ban){ banArm=ban; renderLog(); return; }   // ضغطة ثانية للتأكيد
   banArm=null;
-  const list={...(adminMap._banned||{})};
-  if(ban){ const lv=allVotes.filter(v=>v.dev===ban).sort((a,b)=>b.t-a.t)[0]||{}; list[ban]={t:Date.now(), dn:lv.dn||lv.dk||""}; } else delete list[un];
-  try{ adminMap._banned=list; await db.put("admin",adminMap); await refresh(); renderLog();
+  if(!isOwner) return;
+  try{
+    if(ban){ const lv=allVotes.filter(v=>v.dev===ban).sort((a,b)=>b.t-a.t)[0]||{}; await db.put(`admin/_banned/${ban}`,{t:Date.now(), dn:lv.dn||lv.dk||""}); }
+    else await db.del(`admin/_banned/${un}`);
+    await refresh(); renderLog();
     $("res").className="status ok"; $("res").textContent = ban ? "تم حظر الجهاز وإلغاء إدخالاته" : "أُلغي الحظر"; }
   catch(err){ $("res").className="status err"; $("res").textContent="تعذّر الحفظ"; }
 };
-$("admOpen").onclick=()=>{ $("admLogin").hidden=!$("admLogin").hidden; if(!$("admLogin").hidden) $("pw").focus(); };
+$("admOpen").onclick=()=>{ $("admLogin").hidden=!$("admLogin").hidden; if(!$("admLogin").hidden) $("admCode").focus(); };
 $("pwGo").onclick=async()=>{
-  const raw=$("pw").value.trim();
-  const tries=[raw, raw.replace(/\u2026/g,".."), raw.replace(/\u2026/g,"...")];   // لوحات الجوال قد تحوّل النقاط إلى …
-  let ok=false; for(const t of tries) if(CONFIG.adminHashes.includes(await sha(t))) ok=true;
-  if(ok){ isAdmin=true; $("admLogin").hidden=true; adminMode(); }
-  else { $("pwRes").className="status err"; $("pwRes").textContent="كلمة المرور غير صحيحة"; }
+  const res=$("pwRes"), raw=$("pw").value.trim(), code=$("admCode").value.trim().toLowerCase().replace(/\s+/g,"").replace(/@.*$/,"");
+  const fail=m=>{ res.className="status err"; res.textContent=m; };
+  if(!code||!raw) return fail("اكتب رمز الأدمن وكلمة المرور");
+  if(!admAuth) return fail("تعذّر الاتصال، حدّث الصفحة وحاول مرة أخرى.");
+  $("pwGo").disabled=true; res.className="status"; res.innerHTML='<span class="spin"></span> جارٍ الدخول…';
+  try{
+    await admAuth.setPersistence("none");
+    const full=({oxy:"oxy-110",oxy110:"oxy-110",im:"im-99",im99:"im-99",iv:"iv-77",iv77:"iv-77"})[code]||code;
+    let u=null, last=null;
+    for(const c of new Set([full, full.split("-")[0]])){
+      try{ u=(await admAuth.signInWithEmailAndPassword(`${c}@example.com`,raw)).user; break; }catch(e){ last=e; if(window.authErr(e)!=="bad") break; }
+    }
+    if(!u){ const m=window.authErr(last); return fail(m==="bad"?"الرمز أو كلمة المرور غير صحيحة":m); }
+    if(!CONFIG.admins[u.uid]){ await admAuth.signOut(); return fail("هذا الحساب ليس من حسابات الأدمن"); }
+    isAdmin=true; isOwner=u.uid===CONFIG.owner; adminTag=CONFIG.admins[u.uid];
+    $("pw").value=""; res.textContent=""; $("admLogin").hidden=true; adminMode();
+  }catch(e){ fail("تعذّر الدخول، حاول مرة أخرى."); }
+  finally{ $("pwGo").disabled=false; }
 };
+$("admCode").onkeydown=e=>{if(e.key==="Enter")$("pw").focus()};
 $("pw").onkeydown=e=>{if(e.key==="Enter")$("pwGo").click()};
 $("aClear").onclick=async()=>{
-  const id=pick.shift.id; delete adminMap[id];
-  try{ await db.put("admin",adminMap); $("res").className="status ok"; $("res").textContent="أُلغي الاعتماد لهذه النوبة"; await refresh(); }catch(e){}
+  const id=pick.shift.id;
+  try{ await db.del(`admin/${id}`); $("res").className="status ok"; $("res").textContent="أُلغي الاعتماد لهذه النوبة"; await refresh(); }catch(e){ $("res").className="status err"; $("res").textContent="تعذّر الحفظ"; }
 };
 
 /* ===================== نصائح عشوائية ===================== */
@@ -1105,7 +1165,6 @@ window.startApp=function(){
   t.remove(); document.getElementById("gate").remove();
   document.body.appendChild(document.importNode(t.content,true));
 };
-if(!document.documentElement.classList.contains("gated")) window.startApp();
 </script>
 </body>
 </html>
