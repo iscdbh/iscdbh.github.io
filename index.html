@@ -293,8 +293,16 @@ ktiq2Y7ZgtmQ2YrZhdmNINmI2Y7YtdmO2YTZkdmO2Ykg2KfZhNmE2ZHZjtmH2Y8g2LnZjtmE2Y7ZiSDZ
 <script>
 /* الدخول بحساب مشترك في Firebase: كلمة المرور لا توجد في هذا الملف.
    للتغيير الشهري: يُحذف حساب members ويُضاف من جديد بكلمة أخرى، وتضاف بصمة الكلمة المنتهية إلى OLD_HASHES. */
-const OLD_HASHES=["93550c769715834bef20a5b99a203d580e8d29c8b1fa48c3cb9bd9073543b7e5"];
-const EXPIRED_MSG="انتهت صلاحية كلمة السر السابقة، تابع صفحة الانستقرام لآخر تحديث";
+// كل الكلمات المنتهية: كلمة الأعضاء السابقة، ثم كلمتا الأدمن السابقتان
+const OLD_HASHES=["93550c769715834bef20a5b99a203d580e8d29c8b1fa48c3cb9bd9073543b7e5","a46868ba6df45fea8ec51207d8d557fe35f7e4fc1ebe3a23af5c35fca0903143","5bab99bd46a439edbb5fb793622e39b5a776de8c34e934e2778ddce2973755f2"];
+// هل هي كلمة سابقة؟ يتجاهل تغيير لوحة الجوال لحالة الحرف الأول أو النقاط
+window.isOldPw=async raw=>{
+  const v=new Set(); for(const t of [raw, raw.replace(/\u2026/g,".."), raw.replace(/\u2026/g,"...")]) for(const x of [t, t.charAt(0).toUpperCase()+t.slice(1), t.charAt(0).toLowerCase()+t.slice(1)]) v.add(x);
+  for(const t of v){ const b=await crypto.subtle.digest("SHA-256",new TextEncoder().encode(t));
+    if(OLD_HASHES.includes([...new Uint8Array(b)].map(x=>x.toString(16).padStart(2,"0")).join(""))) return true; }
+  return false;
+};
+const EXPIRED_MSG=window.EXPIRED_MSG="انتهت صلاحية كلمة السر السابقة، تابع صفحة الانستقرام لآخر تحديث";
 // مهلة: لا تبقى الشاشة معلقة بلا رسالة إذا لم يصل رد
 window.withTimeout=p=>Promise.race([p,new Promise((_,no)=>setTimeout(()=>no({code:"auth/network-request-failed"}),20000))]);
 window.authErr=e=>{
@@ -320,10 +328,7 @@ window.authErr=e=>{
     btn.disabled=true; err.textContent="جارٍ الدخول…";
     try{
       const tries=[...new Set([raw, raw.replace(/\u2026/g,".."), raw.replace(/\u2026/g,"...")])];
-      for(const t of tries){
-        const b=await crypto.subtle.digest("SHA-256",new TextEncoder().encode(t));
-        if(OLD_HASHES.includes([...new Uint8Array(b)].map(x=>x.toString(16).padStart(2,"0")).join(""))){ err.textContent=EXPIRED_MSG; return; }
-      }
+      if(await window.isOldPw(raw)){ err.textContent=EXPIRED_MSG; return; }
       let last=null;
       for(const t of tries){ try{ await window.withTimeout(auth.signInWithEmailAndPassword("members@example.com",t)); open(); return; }catch(x){ last=x; if(window.authErr(x)!=="bad") break; } }
       const m=window.authErr(last); err.textContent = m==="bad" ? "كلمة المرور غير صحيحة" : m;
@@ -1109,7 +1114,7 @@ $("pwGo").onclick=async()=>{
       try{ u=(await window.withTimeout(admAuth.signInWithEmailAndPassword(`${c}@example.com`,raw))).user; LS.set("sk_adm",c); break; }
       catch(e){ const m=window.authErr(e); if(m!=="bad"){ other=m; if(!/too-many-requests/.test((e&&e.code)||"")) break; } }
     }
-    if(!u) return fail(other||"كلمة المرور غير صحيحة");
+    if(!u) return fail(other || (await window.isOldPw(raw) ? window.EXPIRED_MSG : "كلمة المرور غير صحيحة"));
     if(!CONFIG.admins[u.uid]){ await admAuth.signOut(); return fail("هذا الحساب ليس من حسابات الأدمن"); }
     isAdmin=true; isOwner=u.uid===CONFIG.owner; adminTag=CONFIG.admins[u.uid];
     $("pw").value=""; res.textContent=""; $("admLogin").hidden=true; adminMode();
